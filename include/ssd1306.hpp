@@ -96,7 +96,7 @@ namespace ssd1306
         static constexpr uint8_t UNCHANGED_PAGE_COUNT_TO_SEPARATE = 2;
         static constexpr uint8_t UNCHANGED_COL_COUNT_TO_SEPARATE = 8;
 
-        static constexpr uint8_t MAX_VALUE_FIELDS = 8;
+        static constexpr uint8_t MAX_VALUE_FIELDS = 12;
 
         static constexpr uint8_t CMD_SET_MUX_RATIO = 0xA8;
         static constexpr uint8_t CMD_DISPLAY_OFFSET = 0xD3;

@@ -121,6 +121,16 @@ namespace symbols
         .mask = nullptr,
     };
 
+    constexpr uint8_t colon8[6] = {
+         0x00, 0x00, 0x36, 0x36, 0x00, 0x00,
+    };
+    inline constexpr Rect colon8Rect = {
+        .width = 6,
+        .height = 8,
+        .data = colon8,
+        .mask = nullptr,
+    };
+
     constexpr uint8_t degree[4] = {
         0b00001100, 0b00010010, 0b00010010, 0b00001100};
     inline constexpr Rect degreeRect = {

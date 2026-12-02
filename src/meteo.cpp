@@ -7,6 +7,8 @@
 #include <cmath>
 #include <array>
 #include <algorithm>
+#include "helpers.hpp"
+#include <cstdlib>
 
 namespace
 {
@@ -15,9 +17,13 @@ namespace
 
 namespace meteo
 {
-    void MeteoHandler::init()
+    void MeteoHandler::init(MeteoConfig const &config)
     {
         ESP_LOGI(TAG, "== init() ==");
+        tempDecimalPlaces_ = config.tempDecimalPlaces;
+        humidDecimalPlaces_ = config.humidDecimalPlaces;
+        pressureDecimalPlaces_ = config.pressureDecimalPlaces;
+
         static i2c_bus_handle_t i2c_bus = NULL;
 
         // Step1: Init I2C bus
@@ -51,21 +57,6 @@ namespace meteo
         }
     }
 
-    string_value_t MeteoHandler::getTemperatureString() const
-    {
-        return convertValueToString(tempX100_, Format::TwoDecimals, Unit::Degree);
-    }
-
-    string_value_t MeteoHandler::getHumidityString() const
-    {
-        return convertValueToString(humidX100_, Format::TwoDecimals, Unit::Percent);
-    }
-
-    string_value_t MeteoHandler::getPressureString() const
-    {
-        return convertValueToString(pressure_, Format::Integer, Unit::Mm);
-    }
-
     void MeteoHandler::setCallbackOnTemperatureUpdate(EventCallback cb)
     {
         onTempUpdateCb_ = cb;
@@ -95,14 +86,19 @@ namespace meteo
         }
 
         // ESP_LOGI(TAG, "Temperature value: %f", value);
-        int32_t roundedValue = lroundf(value * 100.0f);
+        int32_t roundedValue = lroundf(value * static_cast<float>(helpers::pow10_u32(tempDecimalPlaces_)));
         // ESP_LOGI(TAG, "Temperature roundedValue: %d", roundedValue);
-        if (roundedValue == tempX100_)
+        if (roundedValue == tempScaled_)
             return;
 
-        tempX100_ = roundedValue;
+        tempScaled_ = roundedValue;
         if (onTempUpdateCb_)
-            onTempUpdateCb_(getTemperatureString().data());
+        {
+            uint8_t intPart = static_cast<uint8_t>(tempScaled_ / helpers::pow10_u32(tempDecimalPlaces_));
+            const uint32_t absScaled = static_cast<uint32_t>(tempScaled_ < 0 ? -tempScaled_ : tempScaled_);
+            uint8_t fracPart = static_cast<uint8_t>(absScaled % helpers::pow10_u32(tempDecimalPlaces_));
+            onTempUpdateCb_(intPart, fracPart);
+        }
     }
 
     void MeteoHandler::updateHumidity()
@@ -116,29 +112,46 @@ namespace meteo
 
         // ESP_LOGI(TAG, "Humidity value: %f", value);
 
-        int32_t roundedValue = lroundf(value * 100.0f);
+        int32_t roundedValue = lroundf(value * static_cast<float>(helpers::pow10_u32(humidDecimalPlaces_)));
         // ESP_LOGI(TAG, "Humidity roundedValue: %d", roundedValue);
-        if (roundedValue == humidX100_)
+        if (roundedValue == humidScaled_)
             return;
 
-        humidX100_ = roundedValue;
+        humidScaled_ = roundedValue;
         if (onHumidUpdateCb_)
-            onHumidUpdateCb_(getHumidityString().data());
+        {
+            uint8_t intPart = static_cast<uint8_t>(humidScaled_ / helpers::pow10_u32(humidDecimalPlaces_));
+            const uint32_t absScaled = static_cast<uint32_t>(humidScaled_ < 0 ? -humidScaled_ : humidScaled_);
+            uint8_t fracPart = static_cast<uint8_t>(absScaled % helpers::pow10_u32(humidDecimalPlaces_));
+            onHumidUpdateCb_(intPart, fracPart);
+        }
     }
 
     void MeteoHandler::updatePressure()
     {
         float value = 0.0f;
         if (bme280_read_pressure(bme280_, &value) != ESP_OK)
+        {
+            ESP_LOGE(TAG, "No Pressure update!");
+            return;
+        }
+        ESP_LOGI(TAG, "Pressure value: %f", value);
+
+        int32_t roundedValue = lroundf(value * static_cast<float>(helpers::pow10_u32(pressureDecimalPlaces_)));
+        ESP_LOGI(TAG, "Pressure roundedValue: %d", roundedValue);
+        if (roundedValue == pressureScaled_)
             return;
 
-        int32_t roundedValue = lroundf(value);
-        if (roundedValue == pressure_)
-            return;
-
-        pressure_ = roundedValue;
+        pressureScaled_ = roundedValue;
         if (onPressUpdateCb_)
-            onPressUpdateCb_(getPressureString().data());
+        {
+            uint16_t intPart = static_cast<uint16_t>(pressureScaled_ / helpers::pow10_u32(pressureDecimalPlaces_));
+            ESP_LOGI(TAG, "Pressure intPart: %d", intPart);
+            const uint32_t absScaled = static_cast<uint32_t>(pressureScaled_ < 0 ? -pressureScaled_ : pressureScaled_);
+            uint16_t fracPart = static_cast<uint16_t>(absScaled % helpers::pow10_u32(pressureDecimalPlaces_));
+            ESP_LOGI(TAG, "Pressure fracPart: %d", fracPart);
+            onPressUpdateCb_(intPart, fracPart);
+        }
     }
 
     void MeteoHandler::updateLoop()

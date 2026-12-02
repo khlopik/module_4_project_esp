@@ -67,4 +67,10 @@ namespace helpers
             ESP_LOGI("HELPERS", "val = 0b" BYTE_TO_BINARY_PATTERN, BYTE_TO_BINARY(value));
         }
     }
+
+    inline constexpr uint32_t pow10_u32(uint8_t n)
+    {
+        constexpr uint32_t table[] = {1u, 10u, 100u, 1000u, 10000u, 100000u};
+        return (n < 6) ? table[n] : 0u;
+    }
 } // helpers

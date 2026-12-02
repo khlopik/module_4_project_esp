@@ -22,10 +22,19 @@ namespace
     led::LedHandler ledHandle;
     lcd::LcdHandler lcdHandle;
     uart::UartHandler uartHandler;
+    meteo::MeteoConfig meteoHandlerConfig = {
+        .tempDecimalPlaces = 1,
+        .humidDecimalPlaces = 1,
+        .pressureDecimalPlaces = 0,
+    };
     meteo::MeteoHandler meteoHandler;
     i2c::I2CHandler i2cHandler;
     rtc::RTCHandler rtcHandler;
     ssd1306::SSD1306Handler ssd1306Handler;
+    ssd1306::ValueHandle tempValueOnScreenHandle;
+    ssd1306::ValueHandle humidValueOnScreenHandle;
+    ssd1306::ValueHandle presValueOnScreenHandle;
+    ssd1306::ValueHandle lightValueOnScreenHandle;
 
     uint8_t convertRGBValueToBarHeight(uint8_t value)
     {
@@ -77,20 +86,26 @@ namespace
         uartHandler.sendCommandToQueue(uart::TxCommand::ButtonRelease);
     }
 
-    // void onTemperatureUpdate(const char *stringValue)
-    // {
-    //     lcdHandle.updateMeteoItem(lcd::MeteoUnit::Temperature, stringValue);
-    // }
+    void onTemperatureUpdate(uint16_t intPart, uint16_t fracPart)
+    {
+        ESP_LOGI(TAG, "Temperature update: %d.%d", intPart, fracPart);
+        ssd1306Handler.updateValueField(tempValueOnScreenHandle, intPart, fracPart);
+        ssd1306Handler.sendUpdates();
+    }
 
-    // void onHumidityUpdate(const char *stringValue)
-    // {
-    //     lcdHandle.updateMeteoItem(lcd::MeteoUnit::Humidity, stringValue);
-    // }
+    void onHumidityUpdate(uint16_t intPart, uint16_t fracPart)
+    {
+        ESP_LOGI(TAG, "Humidity update: %d.%d", intPart, fracPart);
+        ssd1306Handler.updateValueField(humidValueOnScreenHandle, intPart, fracPart);
+        ssd1306Handler.sendUpdates();
+    }
 
-    // void onPressureUpdate(const char *stringValue)
-    // {
-    //     lcdHandle.updateMeteoItem(lcd::MeteoUnit::Pressure, stringValue);
-    // }
+    void onPressureUpdate(uint16_t intPart, uint16_t fracPart)
+    {
+        ESP_LOGI(TAG, "Pressure update: %d.%d", intPart, fracPart);
+        ssd1306Handler.updateValueField(presValueOnScreenHandle, intPart, fracPart);
+        ssd1306Handler.sendUpdates();
+    }
 
     void updateDateTime(void *pvParams)
     {
@@ -111,6 +126,30 @@ namespace
             vTaskDelay(pdMS_TO_TICKS(1000));
         }
     }
+
+    void initScreenValues()
+    {
+        ssd1306::ValueFieldConfig valueConfig = {
+            .startX = 55,
+            .startY = 16,
+            .showDecimals = true,
+            .showSign = true,
+            .decimalPlaces = meteoConfig::tempDecimalPlaces,
+            .maxWidth = 5,
+            .gapWidth = 1,
+            .direction = ssd1306::DirectionFromX::LEFT,
+            .size = symbols::Size::LARGE,
+        };
+        tempValueOnScreenHandle = ssd1306Handler.createValueField(valueConfig);
+
+        valueConfig.startY = 32;
+        valueConfig.showSign = false;
+        humidValueOnScreenHandle = ssd1306Handler.createValueField(valueConfig);
+
+        valueConfig.startY = 48;
+        valueConfig.showDecimals = false;
+        presValueOnScreenHandle = ssd1306Handler.createValueField(valueConfig);
+    }
 } // namespace
 
 void setup()
@@ -127,10 +166,11 @@ void setup()
     i2cHandler.scan();
     // lcdHandle.init(i2cHandler.getMasterBus());
     ssd1306Handler.init(i2cHandler.getMasterBus());
-    // meteoHandler.init();
-    // meteoHandler.setCallbackOnTemperatureUpdate(&onTemperatureUpdate);
-    // meteoHandler.setCallbackOnHumidityUpdate(&onHumidityUpdate);
-    // meteoHandler.setCallbackOnPressureUpdate(&onPressureUpdate);
+    initScreenValues();
+    meteoHandler.init(meteoHandlerConfig);
+    meteoHandler.setCallbackOnTemperatureUpdate(&onTemperatureUpdate);
+    meteoHandler.setCallbackOnHumidityUpdate(&onHumidityUpdate);
+    meteoHandler.setCallbackOnPressureUpdate(&onPressureUpdate);
     rtcHandler.init(i2cHandler.getMasterBus());
 
     // rtcHandler.resetAndRun();

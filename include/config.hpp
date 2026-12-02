@@ -49,6 +49,9 @@ namespace lcdConfig
 namespace meteoConfig
 {
     constexpr uint16_t refreshIntervalMs = 1000;
+    constexpr uint8_t tempDecimalPlaces = 1;
+    constexpr uint8_t humidDecimalPlaces = 1;
+    constexpr uint8_t pressureDecimalPlaces = 0;
 }
 
 namespace spiConfig

@@ -39,12 +39,19 @@ namespace meteo
         return "";
     }
 
-    using EventCallback = void (*)(const char*);
+    struct MeteoConfig
+    {
+        uint8_t tempDecimalPlaces = 0;
+        uint8_t humidDecimalPlaces = 0;
+        uint8_t pressureDecimalPlaces = 0;
+    };
+
+    using EventCallback = void (*)(uint16_t intPart, uint16_t fracPart);
 
     class MeteoHandler
     {
     public:
-        void init();
+        void init(const MeteoConfig &config);
         string_value_t getTemperatureString() const;
         string_value_t getHumidityString() const;
         string_value_t getPressureString() const;
@@ -55,9 +62,12 @@ namespace meteo
     private:
         // static constexpr uint8_t MAX_VALUE_CHARS = 7;
         bme280_handle_t bme280_ = nullptr;
-        int32_t tempX100_ = 0;
-        int32_t humidX100_ = 0;
-        int32_t pressure_ = 0;
+        int32_t tempScaled_ = 0;
+        uint8_t tempDecimalPlaces_ = 0;
+        int32_t humidScaled_ = 0;
+        uint8_t humidDecimalPlaces_ = 0;
+        int32_t pressureScaled_ = 0;
+        uint8_t pressureDecimalPlaces_ = 0;
         static void updateTask(void *pvParams);
         void updateTemperature();
         void updateHumidity();
