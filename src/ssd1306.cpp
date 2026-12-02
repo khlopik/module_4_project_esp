@@ -5,49 +5,12 @@
 #include "freertos/FreeRTOS.h"
 #include "esp_timer.h"
 #include "symbols.hpp"
+#include "helpers.hpp"
+#include <cmath>
 
 namespace
 {
     const char *TAG = "SDD1306";
-    constexpr uint8_t NO_BIT = 0xFFu;
-
-    // Ones to the N's bit
-    uint8_t maskLowOnes(uint8_t n)
-    {
-        return static_cast<uint8_t>((1u << (n + 1)) - 1u);
-    }
-
-    // Zeros to the N's bit
-    uint8_t maskLowZeros(uint8_t n)
-    {
-        return static_cast<uint8_t>(~maskLowOnes(n));
-    }
-
-    // Ones from the N's bit
-    uint8_t maskHighOnes(uint8_t n)
-    {
-        return static_cast<uint8_t>(~((1u << n) - 1u));
-    }
-
-    // Zeros from the N's bit
-    uint8_t maskHighZeros(uint8_t n)
-    {
-        return static_cast<uint8_t>(~maskHighOnes(n));
-    }
-
-    // Ones to the N's bit and from the M's bit
-    uint8_t maskOnes(uint8_t lowBit, uint8_t highBit)
-    {
-        uint8_t low = (lowBit < 8u) ? maskLowOnes(lowBit) : 0u;
-        uint8_t high = (highBit < 8u) ? maskHighOnes(highBit) : 0u;
-        return static_cast<uint8_t>(low | high);
-    }
-
-    // Zeros to the N's bit and from the M's bit
-    uint8_t maskZeros(uint8_t lowBit, uint8_t highBit)
-    {
-        return static_cast<uint8_t>(~maskOnes(lowBit, highBit));
-    }
 } // namespace
 
 // https://cdn-shop.adafruit.com/datasheets/SSD1306.pdf
@@ -82,49 +45,158 @@ namespace ssd1306
         clearScreen();
         sendCommand({CMD_DISPLAY_ON});
 
-        updateVirtualScreen(symbols::temperatureIconRect, 1, 17);
-        updateVirtualScreen(symbols::getDigitRect(2), 29, 16);
-        updateVirtualScreen(symbols::getDigitRect(5), 38, 16);
-        updateVirtualScreen(symbols::plusRect, 20, 16);
-        updateVirtualScreen(symbols::dotRect, 47, 16);
-        updateVirtualScreen(symbols::getDigitRect(3), 52, 16);
-        updateVirtualScreen(symbols::degreeRect, 65, 16);
-        updateVirtualScreen(symbols::letterCRect, 70, 16);
-        updateVirtualScreen(symbols::humidityIconRect, 0, 32);
-        updateVirtualScreen(symbols::getDigitRect(4), 29, 32);
-        updateVirtualScreen(symbols::getDigitRect(9), 38, 32);
-        updateVirtualScreen(symbols::dotRect, 47, 32);
-        updateVirtualScreen(symbols::getDigitRect(7), 52, 32);
-        updateVirtualScreen(symbols::percendRect, 70, 32);
-        updateVirtualScreen(symbols::pressureIconRect, 0, 48);
-        updateVirtualScreen(symbols::getDigitRect(7), 29, 48);
-        updateVirtualScreen(symbols::getDigitRect(6), 38, 48);
-        updateVirtualScreen(symbols::getDigitRect(8), 47, 48);
+        if (true)
+        {
+            updateVirtualScreen(symbols::temperatureIconRect, 1, 17);
+            ValueFieldConfig tempValueConfig = {
+                .startX = 55,
+                .startY = 16,
+                .showDecimals = true,
+                .showSign = true,
+                .decimalPlaces = 1,
+                .maxWidth = 5,
+                .gapWidth = 1,
+                .direction = DirectionFromX::LEFT,
+                .size = symbols::Size::LARGE,
+            };
+            ValueHandle tempValueHandle = createValueField(tempValueConfig);
+            updateValueField(tempValueHandle, 25, 5);
+            updateVirtualScreen(symbols::degreeRect, 60, 16);
+            updateVirtualScreen(symbols::letterCRect, 65, 16);
+
+            updateVirtualScreen(symbols::humidityIconRect, 0, 32);
+            ValueFieldConfig humValueConfig = {
+                .startX = 55,
+                .startY = 32,
+                .showDecimals = true,
+                .showSign = false,
+                .decimalPlaces = 1,
+                .maxWidth = 0,
+                .gapWidth = 1,
+                .direction = DirectionFromX::LEFT,
+                .size = symbols::Size::LARGE,
+            };
+            ValueHandle humValueHandle = createValueField(humValueConfig);
+            updateValueField(humValueHandle, 63, 2);
+            updateVirtualScreen(symbols::percendRect, 65, 32);
+
+            updateVirtualScreen(symbols::pressureIconRect, 0, 48);
+            ValueFieldConfig pressValueConfig = {
+                .startX = 55,
+                .startY = 48,
+                .showDecimals = false,
+                .showSign = false,
+                .decimalPlaces = 0,
+                .maxWidth = 0,
+                .gapWidth = 1,
+                .direction = DirectionFromX::LEFT,
+                .size = symbols::Size::LARGE,
+            };
+            ValueHandle pressValueHandle = createValueField(pressValueConfig);
+            updateValueField(pressValueHandle, 1013, 0);
+
+            updateVirtualScreen(symbols::lightnessIconRect, 95, 24);
+            uint8_t hLineBuff[128];
+            updateVirtualScreen(symbols::getHLineRect(hLineBuff, 128, 1, 6), 0, 8);
+            uint8_t vLineBuff[16];
+            updateVirtualScreen(symbols::getVLineRect(vLineBuff, 1, 48), 78, 16);
+            updateVirtualScreen(symbols::getVLineRect(vLineBuff, 1, 43), 120, 19);
+            updateVirtualScreen(symbols::getVLineRect(vLineBuff, 1, 43), 125, 19);
+            updateVirtualScreen(symbols::getVLineRect(vLineBuff, 2, 34), 122, 28);
+
+            for (uint8_t i = 0; i < 10; ++i)
+            {
+                hLineBuff[i] = 0b00100000;
+            }
+            symbols::Rect hLineRect = {
+                .width = 10,
+                .height = 8,
+                .data = hLineBuff,
+                .mask = hLineBuff,
+            };
+            updateVirtualScreen(hLineRect, 118, 56);
+            ValueFieldConfig lightValueConfig = {
+
+                .startX = 82,
+                .startY = 48,
+                .showDecimals = false,
+                .showSign = false,
+                .decimalPlaces = 0,
+                .maxWidth = 0,
+                .gapWidth = 1,
+                .direction = DirectionFromX::RIGHT,
+                .size = symbols::Size::SMALL,
+            };
+            ValueHandle lightValueHandle = createValueField(lightValueConfig);
+            updateValueField(lightValueHandle, 12345, 0);
+
+            ValueFieldConfig dateTimeValueConfig = {
+                .startX = 0,
+                .startY = 2,
+                .showDecimals = false,
+                .showSign = false,
+                .decimalPlaces = 0,
+                .intDigits = 2,
+                .maxWidth = 0,
+                .gapWidth = 1,
+                .direction = DirectionFromX::RIGHT,
+                .size = symbols::Size::SMALL,
+            };
+            ValueHandle dateDD = createValueField(dateTimeValueConfig);
+            dateTimeValueConfig.startX = 20;
+            ValueHandle dateMM = createValueField(dateTimeValueConfig);
+            dateTimeValueConfig.startX = 40;
+            ValueHandle dateYYYY = createValueField(dateTimeValueConfig);
+            updateValueField(dateDD, 2, 0);
+            updateValueField(dateMM, 12, 0);
+            updateValueField(dateYYYY, 26, 0);
+            updateVirtualScreen(symbols::minus8Rect, 14, 2);
+            updateVirtualScreen(symbols::minus8Rect, 34, 2);
+        }
+
+        if (false)
+        {
+            ValueFieldConfig leftConfig = {};
+            leftConfig.startX = 0;
+            leftConfig.startY = 32;
+            leftConfig.showDecimals = true;
+            leftConfig.showSign = true;
+            leftConfig.decimalPlaces = 1;
+            ValueFieldConfig rightConfig = {};
+            rightConfig.startX = 127;
+            rightConfig.startY = 32;
+            rightConfig.showDecimals = true;
+            rightConfig.showSign = true;
+            rightConfig.decimalPlaces = 1;
+            rightConfig.direction = DirectionFromX::LEFT;
+            ValueHandle leftHandle = createValueField(leftConfig);
+            ValueHandle rightHandle = createValueField(rightConfig);
+            updateValueField(leftHandle, 25, 5);
+            updateValueField(rightHandle, 25, 5);
+            sendUpdates();
+            vTaskDelay(pdMS_TO_TICKS(1000));
+            updateValueField(leftHandle, 24, 9);
+            updateValueField(rightHandle, 24, 9);
+            sendUpdates();
+            vTaskDelay(pdMS_TO_TICKS(1000));
+            updateValueField(leftHandle, -7, 1);
+            updateValueField(rightHandle, -7, 1);
+            sendUpdates();
+            vTaskDelay(pdMS_TO_TICKS(1000));
+            updateValueField(leftHandle, -15, 8);
+            updateValueField(rightHandle, -15, 8);
+            sendUpdates();
+            vTaskDelay(pdMS_TO_TICKS(1000));
+            updateValueField(leftHandle, 1, 1);
+            updateValueField(rightHandle, 1, 1);
+            sendUpdates();
+            vTaskDelay(pdMS_TO_TICKS(1000));
+        }
 
         vTaskDelay(pdMS_TO_TICKS(1000));
         ESP_LOGI(TAG, "Sending updates...");
         vTaskDelay(pdMS_TO_TICKS(1000));
         sendUpdates();
-
-        compareChanges();
-        ESP_LOGI(TAG, "RepeatingSending updates...");
-        vTaskDelay(pdMS_TO_TICKS(1000));
-        sendUpdates();
-
-        // Rect frameRect = {
-        //     .width = 18,
-        //     .height = 8,
-        //     .data = frame[0],
-        // };
-
-        // uint8_t counter = 0;
-        // while (true)
-        // {
-        //     frameRect.data = frame[counter];
-        //     sendData(frameRect, 18, 20, 24);
-        //     counter = (counter + 1) % 6;
-        //     vTaskDelay(pdMS_TO_TICKS(20));
-        // }
     }
 
     void SSD1306Handler::sendCommand(uint8_t *data, uint8_t size)
@@ -206,9 +278,9 @@ namespace ssd1306
         {
             for (size_t page = startPage; page <= endPage; ++page)
             {
-                uint8_t oldDataLowBit = (page == startPage && startPageShift != 0) ? startPageShift - 1 : NO_BIT;
-                uint8_t oldDataHighBit = (page == endPage && endPageShift != 0) ? endPageShift : NO_BIT;
-                uint8_t oldDataMask = maskOnes(oldDataLowBit, oldDataHighBit);
+                uint8_t oldDataLowBit = (page == startPage && startPageShift != 0) ? startPageShift - 1 : helpers::NO_BIT;
+                uint8_t oldDataHighBit = (page == endPage && endPageShift != 0) ? endPageShift : helpers::NO_BIT;
+                uint8_t oldDataMask = helpers::maskOnes(oldDataLowBit, oldDataHighBit);
                 uint8_t newDataMask = static_cast<uint8_t>(~oldDataMask);
 
                 uint16_t newDataIndex = page == startPage ? (col - startX) : (page - startPage - (startPageShift == 0 ? 0 : 1)) * rect.width + col - startX;
@@ -225,7 +297,7 @@ namespace ssd1306
                     if (hasNextChunk)
                     {
                         uint8_t newDataNextChunk = rect.data[newDataNextChunkIndex] << (startPageShift);
-                        newData = (newData) | (newDataNextChunk & maskHighOnes(startPageShift));
+                        newData = (newData) | (newDataNextChunk & helpers::maskHighOnes(startPageShift));
                     }
                 }
 
@@ -259,51 +331,256 @@ namespace ssd1306
         }
     }
 
+    ValueHandle SSD1306Handler::createValueField(ValueFieldConfig &config)
+    {
+        ESP_LOGI(TAG, "== createUpdatableValueRect() ==");
+        for (uint8_t i = 0; i < MAX_VALUE_FIELDS; ++i)
+        {
+            if (!slots_[i].active)
+            {
+                slots_[i].config = config;
+                slots_[i].active = true;
+                return i;
+            }
+        }
+        ESP_LOGE(TAG, "No available slots for value fields!");
+        return NOT_SET;
+    }
+
+    void SSD1306Handler::updateValueField(ValueHandle handle, int32_t intPart, uint16_t fracPart)
+    {
+        ESP_LOGI(TAG, "== updateValueField() ==");
+        if (handle >= MAX_VALUE_FIELDS)
+        {
+            ESP_LOGE(TAG, "Invalid handle: %d", handle);
+            return;
+        }
+
+        ValueFieldSlot &slot = slots_[handle];
+        if (!slot.active)
+        {
+            ESP_LOGE(TAG, "Slot %d is not active!", handle);
+            return;
+        }
+
+        if (slot.lastIntPart == intPart && slot.lastFracPart == fracPart && slot.hasValue)
+        {
+            ESP_LOGI(TAG, "No change in value for slot %d", handle);
+            return;
+        }
+
+        slot.lastIntPart = intPart;
+        slot.lastFracPart = fracPart;
+        slot.hasValue = true;
+
+        applyValueFieldToVirtualScreen(slot);
+    }
+
+    void SSD1306Handler::applyValueFieldToVirtualScreen(ValueFieldSlot &slot)
+    {
+        ESP_LOGI(TAG, "== applyValueFieldToVirtualScreen() ==");
+        if (!slot.active || !slot.hasValue)
+        {
+            ESP_LOGE(TAG, "Slot is not active or has no value!");
+            return;
+        }
+        slot.rectCount = 0;
+
+        if (slot.config.direction == DirectionFromX::RIGHT)
+        {
+            if (slot.config.showSign)
+            {
+                slot.rects[slot.rectCount++] = (slot.lastIntPart < 0) ? symbols::minusRect : symbols::plusRect;
+            }
+
+            addIntPartToValueFieldSlot(slot, slot.lastIntPart);
+
+            if (slot.config.showDecimals)
+            {
+                slot.rects[slot.rectCount++] = slot.config.size == symbols::Size::SMALL ? symbols::dot8Rect : symbols::dotRect;
+                addFracPartToValueFieldSlot(slot, slot.lastFracPart);
+            }
+        }
+        else
+        {
+            if (slot.config.showDecimals)
+            {
+                addFracPartToValueFieldSlot(slot, slot.lastFracPart);
+                slot.rects[slot.rectCount++] = slot.config.size == symbols::Size::SMALL ? symbols::dot8Rect : symbols::dotRect;
+            }
+            addIntPartToValueFieldSlot(slot, slot.lastIntPart);
+            if (slot.config.showSign)
+            {
+                slot.rects[slot.rectCount++] = (slot.lastIntPart < 0) ? symbols::minusRect : symbols::plusRect;
+            }
+        }
+
+        uint8_t gapSize = slot.config.size == symbols::Size::SMALL ? 8 : 16;
+        uint8_t currentWidth = 0;
+        for (uint8_t i = 0; i < slot.rectCount; ++i)
+        {
+            symbols::Rect &rect = slot.rects[i];
+            uint8_t startX = slot.config.direction == DirectionFromX::RIGHT ? slot.config.startX + currentWidth : slot.config.startX - currentWidth - rect.width;
+            updateVirtualScreen(rect, startX, slot.config.startY);
+            currentWidth += rect.width;
+            uint8_t gapData[8];
+            uint8_t gapStartX = slot.config.direction == DirectionFromX::RIGHT ? slot.config.startX + currentWidth : slot.config.startX - currentWidth - slot.config.gapWidth;
+            updateVirtualScreen(symbols::getVGapRect(gapData, slot.config.gapWidth, gapSize), gapStartX, slot.config.startY);
+            currentWidth += slot.config.gapWidth;
+        }
+        if (currentWidth > slot.config.maxWidth)
+        {
+            slot.config.maxWidth = currentWidth;
+        }
+        else
+        {
+            uint8_t remainingWidth = slot.config.maxWidth - currentWidth;
+            uint8_t remainingData[20];
+            uint8_t remainingStartX = slot.config.direction == DirectionFromX::RIGHT ? slot.config.startX + currentWidth : slot.config.startX - currentWidth - remainingWidth;
+            updateVirtualScreen(symbols::getVGapRect(remainingData, remainingWidth, gapSize), remainingStartX, slot.config.startY);
+        }
+    }
+
+    void SSD1306Handler::addIntPartToValueFieldSlot(ValueFieldSlot &slot, int32_t intPart)
+    {
+        uint32_t currentDigit = std::abs(intPart);
+        uint8_t digits[10];
+        uint8_t digitCount = 0;
+        do
+        {
+            digits[digitCount++] = currentDigit % 10;
+            currentDigit /= 10;
+        } while (currentDigit > 0);
+
+        if (slot.config.direction == DirectionFromX::RIGHT)
+        {
+            if (slot.config.intDigits > 0 && digitCount < slot.config.intDigits)
+            {
+                uint8_t leadingZeros = slot.config.intDigits - digitCount;
+                for (uint8_t i = 0; i < leadingZeros; ++i)
+                {
+                    slot.rects[slot.rectCount++] = symbols::getDigitRect(0, slot.config.size);
+                }
+            }
+            for (int8_t i = digitCount - 1; i >= 0; --i)
+            {
+                slot.rects[slot.rectCount++] = symbols::getDigitRect(digits[i], slot.config.size);
+            }
+        }
+        else
+        {
+
+            for (uint8_t i = 0; i < digitCount; ++i)
+            {
+                slot.rects[slot.rectCount++] = symbols::getDigitRect(digits[i], slot.config.size);
+            }
+            if (slot.config.intDigits > 0 && digitCount < slot.config.intDigits)
+            {
+                uint8_t leadingZeros = slot.config.intDigits - digitCount;
+                for (uint8_t i = 0; i < leadingZeros; ++i)
+                {
+                    slot.rects[slot.rectCount++] = symbols::getDigitRect(0, slot.config.size);
+                }
+            }
+        }
+    }
+
+    void SSD1306Handler::addFracPartToValueFieldSlot(ValueFieldSlot &slot, int16_t fracPart)
+    {
+        uint16_t currentDigit = fracPart;
+        uint8_t digits[10];
+        uint8_t digitCount = 0;
+        for (uint8_t i = 0; i < slot.config.decimalPlaces; ++i)
+        {
+            digits[digitCount++] = currentDigit == 0 ? 0 : currentDigit % 10;
+            currentDigit /= 10;
+        }
+
+        if (slot.config.direction == DirectionFromX::RIGHT)
+        {
+            for (int8_t i = digitCount - 1; i >= 0; --i)
+            {
+                slot.rects[slot.rectCount++] = symbols::getDigitRect(digits[i], slot.config.size);
+            }
+        }
+        else
+        {
+            for (uint8_t i = 0; i < digitCount; ++i)
+            {
+                slot.rects[slot.rectCount++] = symbols::getDigitRect(digits[i], slot.config.size);
+            }
+        }
+    }
+
     void SSD1306Handler::updateVirtualScreen(symbols::Rect rect, uint8_t startX, uint8_t startY)
     {
         ESP_LOGI(TAG, "== updateVirtualScreen() ==");
+        if (rect.data == nullptr || rect.width == 0 || rect.height == 0)
+        {
+            return;
+        }
+
         const uint8_t startPage = startY / 8;
         const uint8_t endPage = (startY + rect.height - 1) / 8;
-        ESP_LOGI(TAG, "startPage: %d", startPage);
-        ESP_LOGI(TAG, "endPage: %d", endPage);
-
         const uint8_t endX = startX + rect.width - 1;
         const uint8_t startPageShift = startY % 8;
         const uint8_t endPageShift = (startY + rect.height) % 8;
 
+        ESP_LOGI(TAG, "startPage: %d", startPage);
+        ESP_LOGI(TAG, "endPage: %d", endPage);
         ESP_LOGI(TAG, "endX: %d", endX);
         ESP_LOGI(TAG, "startPageShift: %d", startPageShift);
         ESP_LOGI(TAG, "endPageShift: %d", endPageShift);
 
+        const int32_t startYSigned = static_cast<int32_t>(startY);
+        const int32_t rectHeightSigned = static_cast<int32_t>(rect.height);
+
         for (size_t col = startX; col <= endX; ++col)
         {
+            const size_t colOffset = col - startX;
+
             for (size_t page = startPage; page <= endPage; ++page)
             {
-                uint8_t oldDataLowBit = (page == startPage && startPageShift != 0) ? startPageShift - 1 : NO_BIT;
-                uint8_t oldDataHighBit = (page == endPage && endPageShift != 0) ? endPageShift : NO_BIT;
-                uint8_t oldDataMask = maskOnes(oldDataLowBit, oldDataHighBit);
-                uint8_t newDataMask = static_cast<uint8_t>(~oldDataMask);
+                uint8_t newData = 0;
+                uint8_t applyMask = 0;
 
-                uint16_t newDataIndex = page == startPage ? (col - startX) : (page - startPage - (startPageShift == 0 ? 0 : 1)) * rect.width + col - startX;
-                bool hasNextChunk = ((newDataIndex + rect.width) < rect.size()) && (page < endPage);
-                uint16_t newDataNextChunkIndex = hasNextChunk ? newDataIndex + rect.width : 0;
-                uint8_t newData;
-                if (page == startPage)
+                for (uint8_t bit = 0; bit < 8; ++bit)
                 {
-                    newData = (rect.data[newDataIndex] << startPageShift);
-                }
-                else
-                {
-                    newData = rect.data[newDataIndex] >> ((8 - startPageShift) % 8);
-                    if (hasNextChunk)
+                    const int32_t screenY = static_cast<int32_t>(page) * 8 + static_cast<int32_t>(bit);
+                    const int32_t relY = screenY - startYSigned;
+
+                    if (relY < 0 || relY >= rectHeightSigned)
                     {
-                        uint8_t newDataNextChunk = rect.data[newDataNextChunkIndex] << (startPageShift);
-                        newData = (newData) | (newDataNextChunk & maskHighOnes(startPageShift));
+                        continue;
+                    }
+
+                    const size_t rectBand = static_cast<size_t>(relY) / 8;
+                    const uint8_t rectBit = static_cast<uint8_t>(relY % 8);
+                    const size_t idx = rectBand * rect.width + colOffset;
+
+                    if (idx >= rect.size())
+                    {
+                        continue;
+                    }
+
+                    const uint8_t maskByte = (rect.mask != nullptr) ? rect.mask[idx] : 0xFF;
+                    const bool allowChange = ((maskByte >> rectBit) & 0x01u) != 0;
+
+                    if (allowChange)
+                    {
+                        const uint8_t dataBit = static_cast<uint8_t>((rect.data[idx] >> rectBit) & 0x01u);
+                        const uint8_t bitPosMask = static_cast<uint8_t>(1u << bit);
+                        applyMask = static_cast<uint8_t>(applyMask | bitPosMask);
+                        if (dataBit != 0)
+                        {
+                            newData = static_cast<uint8_t>(newData | bitPosMask);
+                        }
                     }
                 }
 
-                uint8_t oldData = screenBuf_[col][page];
-                virtualBuf_[page][col] = (newData & newDataMask) | (oldData & oldDataMask);
+                const uint8_t oldData = virtualBuf_[page][col];
+                virtualBuf_[page][col] = static_cast<uint8_t>(
+                    (newData & applyMask) | (oldData & static_cast<uint8_t>(~applyMask)));
             }
         }
     }

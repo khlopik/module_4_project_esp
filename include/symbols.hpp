@@ -1,6 +1,7 @@
 #pragma once
 
 #include <stdio.h>
+#include "helpers.hpp"
 
 namespace symbols
 {
@@ -19,6 +20,12 @@ namespace symbols
         }
     };
 
+    enum class Size
+    {
+        SMALL,
+        LARGE,
+    };
+
     constexpr uint8_t dotData[8] = {
         0x00,
         0x00,
@@ -33,6 +40,60 @@ namespace symbols
         .width = 4,
         .height = 16,
         .data = dotData,
+        .mask = nullptr,
+    };
+
+    const uint8_t dot8Data[4] = {
+        0x00,
+        0x30,
+        0x30,
+        0x00,
+    };
+    inline constexpr Rect dot8Rect = {
+        .width = 4,
+        .height = 8,
+        .data = dot8Data,
+        .mask = nullptr,
+    };
+
+    constexpr uint8_t minusData[16] = {
+        0x00,
+        0x00,
+        0x00,
+        0x00,
+        0x00,
+        0x00,
+        0x00,
+        0x00,
+        0x00,
+        0x01,
+        0x01,
+        0x01,
+        0x01,
+        0x01,
+        0x01,
+        0x01,
+    };
+    inline constexpr Rect minusRect = {
+        .width = 8,
+        .height = 16,
+        .data = minusData,
+        .mask = nullptr,
+    };
+
+    constexpr uint8_t minus8Data[6] = {
+        0x00,
+        0x08,
+        0x08,
+        0x08,
+        0x08,
+        0x08,
+    };
+    inline constexpr Rect minus8Rect = {
+        .width = 6,
+        .height = 8,
+        .data = minus8Data,
+        .mask = nullptr,
     };
 
     constexpr uint8_t plusData[16] = {
@@ -57,6 +118,7 @@ namespace symbols
         .width = 8,
         .height = 16,
         .data = plusData,
+        .mask = nullptr,
     };
 
     constexpr uint8_t degree[4] = {
@@ -65,6 +127,7 @@ namespace symbols
         .width = 4,
         .height = 8,
         .data = degree,
+        .mask = nullptr,
     };
 
     constexpr uint8_t letterC[16] = {
@@ -89,6 +152,7 @@ namespace symbols
         .width = 8,
         .height = 16,
         .data = letterC,
+        .mask = nullptr,
     };
 
     constexpr uint8_t percentData[16] = {
@@ -113,6 +177,7 @@ namespace symbols
         .width = 8,
         .height = 16,
         .data = percentData,
+        .mask = nullptr,
     };
     constexpr uint8_t temperatureIconData[14] = {
         0,
@@ -134,6 +199,7 @@ namespace symbols
         .width = 7,
         .height = 16,
         .data = temperatureIconData,
+        .mask = nullptr,
     };
 
     constexpr uint8_t humidityIconData[20] = {
@@ -162,6 +228,44 @@ namespace symbols
         .width = 10,
         .height = 16,
         .data = humidityIconData,
+        .mask = nullptr,
+    };
+
+    constexpr uint8_t lightnessIconData[28] = {
+        0b00100000,
+        0b00100000,
+        0b00000010,
+        0b11100100,
+        0b00010000,
+        0b00001000,
+        0b00001011,
+        0b00001000,
+        0b00001000,
+        0b00010000,
+        0b11100100,
+        0b00000010,
+        0b00100000,
+        0b00100000,
+        0,
+        0,
+        0,
+        0b00000001,
+        0b00000110,
+        0b00111000,
+        0b01010000,
+        0b01010000,
+        0b00111000,
+        0b00000110,
+        0b00000001,
+        0,
+        0,
+        0,
+    };
+    constexpr Rect lightnessIconRect = {
+        .width = 14,
+        .height = 16,
+        .data = lightnessIconData,
+        .mask = nullptr,
     };
 
     constexpr uint8_t pressureIconData[] = {
@@ -188,6 +292,7 @@ namespace symbols
         .width = 9,
         .height = 16,
         .data = pressureIconData,
+        .mask = nullptr,
     };
 
     const uint8_t digits[10][16] = {
@@ -203,17 +308,107 @@ namespace symbols
         {0x00, 0xE0, 0x10, 0x08, 0x08, 0x10, 0xE0, 0x00, 0x00, 0x00, 0x31, 0x22, 0x22, 0x11, 0x0F, 0x00}, // 9 25
     };
 
-    inline Rect getDigitRect(uint8_t digit)
+    const uint8_t digits6x8[10][8] = {
+        {0x00, 0x3E, 0x51, 0x49, 0x45, 0x3E}, // 0
+        {0x00, 0x00, 0x42, 0x7F, 0x40, 0x00}, // 1
+        {0x00, 0x42, 0x61, 0x51, 0x49, 0x46}, // 2
+        {0x00, 0x21, 0x41, 0x45, 0x4B, 0x31}, // 3
+        {0x00, 0x18, 0x14, 0x12, 0x7F, 0x10}, // 4
+        {0x00, 0x27, 0x45, 0x45, 0x45, 0x39}, // 5
+        {0x00, 0x3C, 0x4A, 0x49, 0x49, 0x30}, // 6
+        {0x00, 0x01, 0x71, 0x09, 0x05, 0x03}, // 7
+        {0x00, 0x36, 0x49, 0x49, 0x49, 0x36}, // 8
+        {0x00, 0x06, 0x49, 0x49, 0x29, 0x1E},
+    };
+
+    inline Rect getDigitRect(uint8_t digit, Size size = Size::LARGE)
     {
         while (digit > 9)
         {
             digit /= 10;
         }
 
+        if (size == Size::SMALL)
+        {
+            return Rect{
+                .width = 6,
+                .height = 8,
+                .data = digits6x8[digit],
+                .mask = nullptr,
+            };
+        }
+        else
+        {
+            return Rect{
+                .width = 8,
+                .height = 16,
+                .data = digits[digit],
+                .mask = nullptr,
+            };
+        }
+    }
+
+    inline Rect getHLineRect(uint8_t *data, uint8_t width, uint8_t height, uint8_t topY)
+    {
+        uint8_t buffItem = helpers::maskLowOnes(height - 1) << topY;
+        for (uint8_t i = 0; i < width; ++i)
+        {
+            data[i] = buffItem;
+        }
         return Rect{
-            .width = 8,
-            .height = 16,
-            .data = digits[digit],
+            .width = width,
+            .height = 8,
+            .data = data,
+            .mask = data,
+        };
+    }
+
+    inline Rect getVLineRect(uint8_t *data, uint8_t width, uint8_t height)
+    {
+        ESP_LOGI("SYMBOLS", "== getVLineRect() ==");
+        uint8_t lastPage = (height - 1) / 8;
+        for (uint8_t page = 0; page <= lastPage; ++page)
+        {
+            ESP_LOGI("SYMBOLS", "page: %d", page);
+            uint8_t buffItem;
+            if (page == lastPage && height % 8 != 0)
+            {
+                buffItem = helpers::maskLowOnes(height % 8 - 1);
+            }
+            else
+            {
+                buffItem = 0b11111111;
+            }
+            ESP_LOGI("SYMBOLS", "buffItem: %d", buffItem);
+            helpers::printBinary(buffItem, "buffItem");
+            for (uint8_t col = 0; col < width; ++col)
+            {
+                data[col + page * width] = buffItem;
+            }
+        }
+
+        return Rect{
+            .width = width,
+            .height = static_cast<uint8_t>((lastPage + 1) * 8),
+            .data = data,
+            .mask = data,
+        };
+    }
+
+    inline Rect getVGapRect(uint8_t *data, uint8_t width, uint8_t height)
+    {
+        for (uint8_t i = 0; i < width; ++i)
+        {
+            for (uint8_t j = 0; j < height / 8; ++j)
+            {
+                data[i + j * width] = 0;
+            }
+        }
+        return Rect{
+            .width = width,
+            .height = height,
+            .data = data,
+            .mask = nullptr,
         };
     }
 }

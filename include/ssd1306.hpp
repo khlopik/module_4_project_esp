@@ -39,6 +39,40 @@ namespace ssd1306
         const uint8_t *data;
     };
 
+    enum class DirectionFromX
+    {
+        RIGHT,
+        LEFT,
+    };
+
+
+    struct ValueFieldConfig
+    {
+        uint8_t startX = 0;
+        uint8_t startY = 0;
+        bool showDecimals = false;
+        bool showSign = false;
+        uint8_t decimalPlaces = 1;
+        uint8_t intDigits = 0;
+        uint8_t maxWidth = 0;
+        uint8_t gapWidth = 1;
+        DirectionFromX direction = DirectionFromX::RIGHT;
+        symbols::Size size = symbols::Size::LARGE;
+    };
+
+    using ValueHandle = uint8_t;
+
+    struct ValueFieldSlot
+    {
+        ValueFieldConfig config{};
+        symbols::Rect rects[8]{};
+        uint8_t rectCount = 0;
+        int32_t lastIntPart = 0;
+        uint16_t lastFracPart = 0;
+        bool hasValue = false;
+        bool active = false;
+    };
+
     class SSD1306Handler
     {
     public:
@@ -46,6 +80,8 @@ namespace ssd1306
         void sendCommand(uint8_t *data, uint8_t size);
         void sendCommand(std::initializer_list<uint8_t> bytes);
         void sendData(symbols::Rect rect, uint8_t startX, uint8_t startY);
+        ValueHandle createValueField(ValueFieldConfig &config);
+        void updateValueField(ValueHandle handle, int32_t intPart, uint16_t fracPart);
         void updateVirtualScreen(symbols::Rect rect, uint8_t startX, uint8_t startY);
         void clearScreen();
         void sendUpdates();
@@ -59,6 +95,8 @@ namespace ssd1306
         static constexpr uint8_t NOT_SET = 0xFF;
         static constexpr uint8_t UNCHANGED_PAGE_COUNT_TO_SEPARATE = 2;
         static constexpr uint8_t UNCHANGED_COL_COUNT_TO_SEPARATE = 8;
+
+        static constexpr uint8_t MAX_VALUE_FIELDS = 8;
 
         static constexpr uint8_t CMD_SET_MUX_RATIO = 0xA8;
         static constexpr uint8_t CMD_DISPLAY_OFFSET = 0xD3;
@@ -89,7 +127,13 @@ namespace ssd1306
         uint8_t rangeDataBuf_[PAGE_COUNT * COL_COUNT];
         size_t rangeDataOffset_ = 0;
 
+        ValueFieldSlot slots_[MAX_VALUE_FIELDS];
+
         void compareChanges();
         void generateRangesToUpdate(EditRange *ranges, uint8_t *count);
+        void applyValueFieldToVirtualScreen(ValueFieldSlot &slot);
+        void addIntPartToValueFieldSlot(ValueFieldSlot &slot, int32_t intPart);
+        void addFracPartToValueFieldSlot(ValueFieldSlot &slot, int16_t fracPart);
+
     };
 } // sdd1306
