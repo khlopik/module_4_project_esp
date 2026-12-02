@@ -52,6 +52,14 @@ namespace meteoConfig
     constexpr uint8_t tempDecimalPlaces = 1;
     constexpr uint8_t humidDecimalPlaces = 1;
     constexpr uint8_t pressureDecimalPlaces = 0;
+    constexpr float gPaToMmHg = 0.750062f;
+}
+
+namespace lightConfig
+{
+    constexpr uint8_t i2cAddress = 0x23;
+    constexpr uint16_t refreshIntervalMs = 200;
+    constexpr uint8_t lightDecimalPlaces = 0;
 }
 
 namespace spiConfig

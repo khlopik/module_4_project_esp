@@ -9,6 +9,7 @@
 #include "lcd.hpp"
 #include "ssd1306.hpp"
 #include "meteo.hpp"
+#include "bh1750.hpp"
 #include "rtc.hpp"
 #include "freertos/FreeRTOS.h"
 #include <time.h>
@@ -28,6 +29,7 @@ namespace
         .pressureDecimalPlaces = 0,
     };
     meteo::MeteoHandler meteoHandler;
+    bh1750::BH1750Handler bh1750Handler;
     i2c::I2CHandler i2cHandler;
     rtc::RTCHandler rtcHandler;
     ssd1306::SSD1306Handler ssd1306Handler;
@@ -149,6 +151,30 @@ namespace
         valueConfig.startY = 48;
         valueConfig.showDecimals = false;
         presValueOnScreenHandle = ssd1306Handler.createValueField(valueConfig);
+
+        valueConfig.startX = 82;
+        valueConfig.direction = ssd1306::DirectionFromX::RIGHT;
+        valueConfig.size = symbols::Size::SMALL;
+        lightValueOnScreenHandle = ssd1306Handler.createValueField(valueConfig);
+    }
+
+    void updateLightValueOnScreenTask(void *pvParams)
+    {
+        uint32_t lastLightValue = 0;
+        while (true)
+        {
+
+            uint32_t lightValue = bh1750Handler.getValue();
+            if (lightValue != lastLightValue)
+            {
+                ESP_LOGI(TAG, "Light value update: %u", lightValue);
+                ssd1306Handler.updateValueField(lightValueOnScreenHandle, lightValue, 0);
+                ssd1306Handler.sendUpdates();
+
+                lastLightValue = lightValue;
+            }
+            vTaskDelay(pdMS_TO_TICKS(lightConfig::refreshIntervalMs));
+        }
     }
 } // namespace
 
@@ -171,6 +197,7 @@ void setup()
     meteoHandler.setCallbackOnTemperatureUpdate(&onTemperatureUpdate);
     meteoHandler.setCallbackOnHumidityUpdate(&onHumidityUpdate);
     meteoHandler.setCallbackOnPressureUpdate(&onPressureUpdate);
+    bh1750Handler.init(i2cHandler.getMasterBus());
     rtcHandler.init(i2cHandler.getMasterBus());
 
     // rtcHandler.resetAndRun();
@@ -198,6 +225,10 @@ void setup()
     // vTaskDelay(pdMS_TO_TICKS(3000));
     // rtcHandler.updateSeconds();
     if (xTaskCreate(&updateDateTime, "UpdateTime", 2048, NULL, 2, NULL) != pdPASS)
+    {
+        abort();
+    }
+    if (xTaskCreate(&updateLightValueOnScreenTask, "UpdateLightValue", 2048, NULL, 2, NULL) != pdPASS)
     {
         abort();
     }

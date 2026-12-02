@@ -87,20 +87,20 @@ namespace ssd1306
                 .mask = hLineBuff,
             };
             updateVirtualScreen(hLineRect, 118, 56);
-            ValueFieldConfig lightValueConfig = {
+            // ValueFieldConfig lightValueConfig = {
 
-                .startX = 82,
-                .startY = 48,
-                .showDecimals = false,
-                .showSign = false,
-                .decimalPlaces = 0,
-                .maxWidth = 0,
-                .gapWidth = 1,
-                .direction = DirectionFromX::RIGHT,
-                .size = symbols::Size::SMALL,
-            };
-            ValueHandle lightValueHandle = createValueField(lightValueConfig);
-            updateValueField(lightValueHandle, 12345, 0);
+            //     .startX = 82,
+            //     .startY = 48,
+            //     .showDecimals = false,
+            //     .showSign = false,
+            //     .decimalPlaces = 0,
+            //     .maxWidth = 0,
+            //     .gapWidth = 1,
+            //     .direction = DirectionFromX::RIGHT,
+            //     .size = symbols::Size::SMALL,
+            // };
+            // ValueHandle lightValueHandle = createValueField(lightValueConfig);
+            // updateValueField(lightValueHandle, 12345, 0);
 
             ValueFieldConfig dateTimeValueConfig = {
                 .startX = 0,
