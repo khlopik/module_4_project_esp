@@ -28,15 +28,21 @@ namespace
 // https://cdn-shop.adafruit.com/datasheets/SSD1306.pdf
 namespace ssd1306
 {
-    void SSD1306Handler::init(i2c_master_bus_handle_t masterBus)
+    void SSD1306Handler::init(i2c::I2CHandler *i2cHandler)
     {
+        i2cHandler_ = i2cHandler;
+        if (!i2cHandler_)
+        {
+            ESP_LOGE(TAG, "i2cHandler has not been passed!");
+            return;
+        }
         i2c_device_config_t devConfig = {};
         devConfig.dev_addr_length = I2C_ADDR_BIT_LEN_7;
         devConfig.device_address = lcdConfig::i2cAddress;
         devConfig.scl_speed_hz = i2cConfig::clockSpeedHz;
 
         esp_err_t ret;
-        ret = i2c_master_bus_add_device(masterBus, &devConfig, &devHandle_);
+        ret = i2c_master_bus_add_device(i2cHandler_->getMasterBus(), &devConfig, &devHandle_);
         if (ret != ESP_OK)
         {
             ESP_LOGE(TAG, "Initialization has failed!");
@@ -107,43 +113,13 @@ namespace ssd1306
         uint8_t hLineBuff[128];
         updateVirtualScreen(symbols::getHLineRect(hLineBuff, 128, 1, 6), 0, 8);
         using namespace symbols;
-    
+
         updateVirtualScreen(getSymbolRect(Symbol::MINUS, Size::SMALL), 14, 2);
         updateVirtualScreen(getSymbolRect(Symbol::MINUS, Size::SMALL), 34, 2);
 
         updateVirtualScreen(getSymbolRect(Symbol::COLON, Size::SMALL), 89, 2);
         updateVirtualScreen(getSymbolRect(Symbol::COLON, Size::SMALL), 109, 2);
     }
-
-    // void SSD1306Handler::sendCommand(uint8_t *data, uint8_t size)
-    // {
-    //     if (!devHandle_)
-    //     {
-    //         ESP_LOGE(TAG, "The sdd1306 device has not been initialized!");
-    //         return;
-    //     }
-    //     if (data == nullptr)
-    //     {
-    //         ESP_LOGE(TAG, "No data is provided");
-    //         return;
-    //     }
-    //     if (size < 1)
-    //     {
-    //         ESP_LOGE(TAG, "Size must be > 0");
-    //         return;
-    //     }
-
-    //     uint8_t cmd[size + 1] = {
-    //         0x00 // Command
-    //     };
-    //     memcpy(&cmd[1], data, size);
-    //     esp_err_t ret;
-    //     ret = i2c_master_transmit(devHandle_, cmd, sizeof(cmd), TIMEOUT);
-    //     if (ret != ESP_OK)
-    //     {
-    //         ESP_LOGE(TAG, "Data transmit has been failed!");
-    //     }
-    // }
 
     void SSD1306Handler::sendCommand(std::initializer_list<uint8_t> bytes)
     {
@@ -163,7 +139,7 @@ namespace ssd1306
         };
         memcpy(&cmd[1], bytes.begin(), bytes.size());
         esp_err_t ret;
-        ret = i2c_master_transmit(devHandle_, cmd, sizeof(cmd), TIMEOUT);
+        ret = i2cHandler_->transmit(devHandle_, cmd, sizeof(cmd), TIMEOUT);
         if (ret != ESP_OK)
         {
             ESP_LOGE(TAG, "Command transmit has been failed!");
@@ -442,7 +418,7 @@ namespace ssd1306
         });
         uint8_t cmd[1025] = {0x40};
         esp_err_t ret;
-        ret = i2c_master_transmit(devHandle_, cmd, sizeof(cmd), TIMEOUT);
+        ret = i2cHandler_->transmit(devHandle_, cmd, sizeof(cmd), TIMEOUT);
         if (ret != ESP_OK)
         {
             ESP_LOGE(TAG, "Clear screen transmit has been failed!");
@@ -638,7 +614,7 @@ namespace ssd1306
                 debugLog(TAG, "New buffer size: %d", buffSize);
                 esp_err_t ret;
                 debugLog(TAG, "Transmitting data...");
-                ret = i2c_master_transmit(devHandle_, cmd, sizeof(cmd), TIMEOUT);
+                ret = i2cHandler_->transmit(devHandle_, cmd, sizeof(cmd), TIMEOUT);
                 if (ret != ESP_OK)
                 {
                     ESP_LOGE(TAG, "Graphic data transmit has been failed!");

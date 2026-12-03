@@ -328,7 +328,7 @@ void setup()
     uartHandler.setCallback(&onSTMCommand);
     i2cHandler.scan();
 
-    ssd1306Handler.init(i2cHandler.getMasterBus());
+    ssd1306Handler.init(&i2cHandler);
     ssd1306Handler.createMeteoScreen();
     ssd1306Handler.createLightScreen();
     ssd1306Handler.createDateTimeScreen();

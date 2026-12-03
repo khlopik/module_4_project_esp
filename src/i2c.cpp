@@ -43,7 +43,7 @@ namespace i2c
         }
     }
 
-    esp_err_t I2CHandler::transmit(i2c_master_dev_handle_t devHandle, const uint8_t *data, size_t size)
+    esp_err_t I2CHandler::transmit(i2c_master_dev_handle_t devHandle, const uint8_t *data, size_t size, int timeout)
     {
         if (!devHandle)
         {
@@ -64,7 +64,7 @@ namespace i2c
         if (lock.isLocked())
         {
             esp_err_t ret;
-            ret = i2c_master_transmit(devHandle, data, size, -1);
+            ret = i2c_master_transmit(devHandle, data, size, timeout);
             if (ret != ESP_OK)
             {
                 ESP_LOGE(TAG, "Error while transmitting data: %s", esp_err_to_name(ret));
@@ -76,7 +76,7 @@ namespace i2c
         return ESP_ERR_TIMEOUT;
     }
 
-    esp_err_t I2CHandler::transmitReceive(i2c_master_dev_handle_t devHandle, const uint8_t *sendData, size_t sendSize, uint8_t *receiveData, size_t receiveSize)
+    esp_err_t I2CHandler::transmitReceive(i2c_master_dev_handle_t devHandle, const uint8_t *sendData, size_t sendSize, uint8_t *receiveData, size_t receiveSize, int timeout)
     {
         if (!devHandle)
         {
@@ -107,7 +107,7 @@ namespace i2c
         if (lock.isLocked())
         {
             esp_err_t ret;
-            ret = i2c_master_transmit_receive(devHandle, sendData, sendSize, receiveData, receiveSize, -1);
+            ret = i2c_master_transmit_receive(devHandle, sendData, sendSize, receiveData, receiveSize, timeout);
             if (ret != ESP_OK)
             {
                 ESP_LOGE(TAG, "Error while transmitting/receiving data: %s", esp_err_to_name(ret));

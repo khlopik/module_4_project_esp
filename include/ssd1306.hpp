@@ -5,6 +5,7 @@
 #include "freertos/FreeRTOS.h"
 #include <initializer_list>
 #include "symbols.hpp"
+#include "i2c.hpp"
 
 namespace
 {
@@ -76,7 +77,7 @@ namespace ssd1306
     class SSD1306Handler
     {
     public:
-        void init(i2c_master_bus_handle_t masterBus);
+        void init(i2c::I2CHandler *i2cHandler);
         void createMeteoScreen();
         void createLightScreen();
         void createDateTimeScreen();
@@ -121,6 +122,7 @@ namespace ssd1306
         uint8_t lastDirtyCol_ = NOT_SET;
 
         static constexpr int TIMEOUT = pdMS_TO_TICKS(500);
+        i2c::I2CHandler *i2cHandler_ = nullptr;
         i2c_master_dev_handle_t devHandle_;
         uint8_t screenBuf_[PAGE_COUNT][COL_COUNT] = {};
         uint8_t virtualBuf_[PAGE_COUNT][COL_COUNT] = {};
