@@ -14,10 +14,21 @@
 #include "freertos/FreeRTOS.h"
 #include <time.h>
 #include <sys/time.h>
+#include "console.hpp"
 
 namespace
 {
     const char *TAG = "MAIN";
+    const bool enableDebugLogs = false;
+
+#define debugLog(fmt, ...)                     \
+    do                                         \
+    {                                          \
+        if (enableDebugLogs)                   \
+        {                                      \
+            ESP_LOGI(TAG, fmt, ##__VA_ARGS__); \
+        }                                      \
+    } while (0)
 
     button::ButtonHandler buttonHandler;
     led::LedHandler ledHandle;
@@ -33,10 +44,22 @@ namespace
     i2c::I2CHandler i2cHandler;
     rtc::RTCHandler rtcHandler;
     ssd1306::SSD1306Handler ssd1306Handler;
-    ssd1306::ValueHandle tempValueOnScreenHandle;
-    ssd1306::ValueHandle humidValueOnScreenHandle;
-    ssd1306::ValueHandle presValueOnScreenHandle;
-    ssd1306::ValueHandle lightValueOnScreenHandle;
+
+    struct ScreenValueHandles
+    {
+        ssd1306::ValueHandle temp;
+        ssd1306::ValueHandle humid;
+        ssd1306::ValueHandle pres;
+        ssd1306::ValueHandle light;
+        ssd1306::ValueHandle day;
+        ssd1306::ValueHandle month;
+        ssd1306::ValueHandle year;
+        ssd1306::ValueHandle hours;
+        ssd1306::ValueHandle minutes;
+        ssd1306::ValueHandle seconds;
+    };
+    ScreenValueHandles screenHandles;
+    console::ConsoleHandler consoleHandler;
 
     uint8_t convertRGBValueToBarHeight(uint8_t value)
     {
@@ -45,7 +68,7 @@ namespace
 
     void onSTMCommand(uart::RxCommand cmd)
     {
-        ESP_LOGI(TAG, "onSTMCommand");
+        debugLog("== onSTMCommand ==");
         lcd::Color colorToUpdate = lcd::Color::Unknown;
 
         switch (cmd.type)
@@ -90,41 +113,89 @@ namespace
 
     void onTemperatureUpdate(uint16_t intPart, uint16_t fracPart)
     {
-        ESP_LOGI(TAG, "Temperature update: %d.%d", intPart, fracPart);
-        ssd1306Handler.updateValueField(tempValueOnScreenHandle, intPart, fracPart);
+        debugLog("Temperature update: %d.%d", intPart, fracPart);
+        ssd1306Handler.updateValueField(screenHandles.temp, intPart, fracPart);
         ssd1306Handler.sendUpdates();
     }
 
     void onHumidityUpdate(uint16_t intPart, uint16_t fracPart)
     {
-        ESP_LOGI(TAG, "Humidity update: %d.%d", intPart, fracPart);
-        ssd1306Handler.updateValueField(humidValueOnScreenHandle, intPart, fracPart);
+        debugLog("Humidity update: %d.%d", intPart, fracPart);
+        ssd1306Handler.updateValueField(screenHandles.humid, intPart, fracPart);
         ssd1306Handler.sendUpdates();
     }
 
     void onPressureUpdate(uint16_t intPart, uint16_t fracPart)
     {
-        ESP_LOGI(TAG, "Pressure update: %d.%d", intPart, fracPart);
-        ssd1306Handler.updateValueField(presValueOnScreenHandle, intPart, fracPart);
+        debugLog("Pressure update: %d.%d", intPart, fracPart);
+        ssd1306Handler.updateValueField(screenHandles.pres, intPart, fracPart);
         ssd1306Handler.sendUpdates();
     }
 
     void updateDateTime(void *pvParams)
     {
+        struct CurrentValue
+        {
+            uint8_t day = 0;
+            uint8_t month = 0;
+            uint8_t year = 0;
+            uint8_t hours = 0;
+            uint8_t minutes = 0;
+            uint8_t seconds = 0;
+        };
+        CurrentValue currentValue;
+        bool isFirstRun = false;
         while (true)
         {
             time_t currentTime;
             time(&currentTime);
             tm timeInfo = {};
             localtime_r(&currentTime, &timeInfo);
-            char date[11];
-            strftime(date, sizeof(date), "%Y-%m-%d", &timeInfo);
-            char time[11];
-            strftime(time, sizeof(time), "%H-%M-%S", &timeInfo);
-            // snprintf(date, sizeof(date), "%d-%d-%d", timeInfo.tm_year, timeInfo.tm_mon + 1, timeInfo.tm_mday);
-            // ESP_LOGI(TAG, "Date/Time: %s, %s", date, time);
-            // lcdHandle.updateDateTimeItem(date, time);
 
+            if (timeInfo.tm_mday != currentValue.day || isFirstRun)
+            {
+                currentValue.day = static_cast<uint8_t>(timeInfo.tm_mday);
+                ssd1306Handler.updateValueField(screenHandles.day, currentValue.day, 0);
+            }
+
+            if (timeInfo.tm_mon + 1 != currentValue.month || isFirstRun)
+            {
+                currentValue.month = static_cast<uint8_t>(timeInfo.tm_mon + 1);
+                ssd1306Handler.updateValueField(screenHandles.month, currentValue.month, 0);
+            }
+
+            if (timeInfo.tm_year - 100 != currentValue.year || isFirstRun)
+            {
+                currentValue.year = static_cast<uint8_t>(timeInfo.tm_year - 100);
+                ssd1306Handler.updateValueField(screenHandles.year, currentValue.year, 0);
+            }
+
+            if (timeInfo.tm_hour != currentValue.hours || isFirstRun)
+            {
+                currentValue.hours = static_cast<uint8_t>(timeInfo.tm_hour);
+                ssd1306Handler.updateValueField(screenHandles.hours, currentValue.hours, 0);
+            }
+
+            if (timeInfo.tm_min != currentValue.minutes || isFirstRun)
+            {
+                currentValue.minutes = static_cast<uint8_t>(timeInfo.tm_min);
+                ssd1306Handler.updateValueField(screenHandles.minutes, currentValue.minutes, 0);
+            }
+
+            if (timeInfo.tm_sec != currentValue.seconds || isFirstRun)
+            {
+                currentValue.seconds = static_cast<uint8_t>(timeInfo.tm_sec);
+                ssd1306Handler.updateValueField(screenHandles.seconds, currentValue.seconds, 0);
+            }
+            // char date[11];
+            // strftime(date, sizeof(date), "%Y-%m-%d", &timeInfo);
+            // char time[11];
+            // strftime(time, sizeof(time), "%H-%M-%S", &timeInfo);
+            // snprintf(date, sizeof(date), "%d-%d-%d", timeInfo.tm_year, timeInfo.tm_mon + 1, timeInfo.tm_mday);
+            // debugLog(TAG, "Date/Time: %s, %s", date, time);
+            // lcdHandle.updateDateTimeItem(date, time);
+            isFirstRun = true;
+            ssd1306Handler.sendUpdates();
             vTaskDelay(pdMS_TO_TICKS(1000));
         }
     }
@@ -142,20 +213,44 @@ namespace
             .direction = ssd1306::DirectionFromX::LEFT,
             .size = symbols::Size::LARGE,
         };
-        tempValueOnScreenHandle = ssd1306Handler.createValueField(valueConfig);
+        screenHandles.temp = ssd1306Handler.createValueField(valueConfig);
 
         valueConfig.startY = 32;
         valueConfig.showSign = false;
-        humidValueOnScreenHandle = ssd1306Handler.createValueField(valueConfig);
+        screenHandles.humid = ssd1306Handler.createValueField(valueConfig);
 
         valueConfig.startY = 48;
         valueConfig.showDecimals = false;
-        presValueOnScreenHandle = ssd1306Handler.createValueField(valueConfig);
+        screenHandles.pres = ssd1306Handler.createValueField(valueConfig);
 
         valueConfig.startX = 82;
         valueConfig.direction = ssd1306::DirectionFromX::RIGHT;
         valueConfig.size = symbols::Size::SMALL;
-        lightValueOnScreenHandle = ssd1306Handler.createValueField(valueConfig);
+        screenHandles.light = ssd1306Handler.createValueField(valueConfig);
+
+        ssd1306::ValueFieldConfig dateTimeValueConfig = {
+            .startX = 0,
+            .startY = 2,
+            .showDecimals = false,
+            .showSign = false,
+            .decimalPlaces = 0,
+            .intDigits = 2,
+            .maxWidth = 0,
+            .gapWidth = 1,
+            .direction = ssd1306::DirectionFromX::RIGHT,
+            .size = symbols::Size::SMALL,
+        };
+        screenHandles.day = ssd1306Handler.createValueField(dateTimeValueConfig);
+        dateTimeValueConfig.startX = 20;
+        screenHandles.month = ssd1306Handler.createValueField(dateTimeValueConfig);
+        dateTimeValueConfig.startX = 40;
+        screenHandles.year = ssd1306Handler.createValueField(dateTimeValueConfig);
+        dateTimeValueConfig.startX = 75;
+        screenHandles.hours = ssd1306Handler.createValueField(dateTimeValueConfig);
+        dateTimeValueConfig.startX = 95;
+        screenHandles.minutes = ssd1306Handler.createValueField(dateTimeValueConfig);
+        dateTimeValueConfig.startX = 115;
+        screenHandles.seconds = ssd1306Handler.createValueField(dateTimeValueConfig);
     }
 
     void updateLightValueOnScreenTask(void *pvParams)
@@ -167,13 +262,55 @@ namespace
             uint32_t lightValue = bh1750Handler.getValue();
             if (lightValue != lastLightValue)
             {
-                ESP_LOGI(TAG, "Light value update: %u", lightValue);
-                ssd1306Handler.updateValueField(lightValueOnScreenHandle, lightValue, 0);
+                debugLog("Light value update: %u", lightValue);
+                ssd1306Handler.updateValueField(screenHandles.light, lightValue, 0);
                 ssd1306Handler.sendUpdates();
 
                 lastLightValue = lightValue;
             }
             vTaskDelay(pdMS_TO_TICKS(lightConfig::refreshIntervalMs));
+        }
+    }
+
+    void onUserCommand(console::Command cmd)
+    {
+        switch (cmd)
+        {
+        case console::Command::HELP:
+            ESP_LOGI(TAG, "Here is some help!");
+            break;
+        case console::Command::SET_DATETIME:
+            ESP_LOGI(TAG, "Enter new date and time in the following format: YYYY-MM-DD HH:mm:ss");
+            consoleHandler.setInputMode(console::InputMode::INPUT);
+            break;
+        default:
+            break;
+        }
+    }
+    void onUserInput(const char *line)
+    {
+        ESP_LOGI(TAG, "User line is %s", line);
+        int y, mo, d, h, mi, s;
+        if (sscanf(line, "%d-%d-%d %d:%d:%d", &y, &mo, &d, &h, &mi, &s) == 6 &&
+            mo >= 1 && mo <= 12 && d >= 1 && d <= 31 && h < 24 && mi < 60 && s < 60 && y >= 2000 && y <= 2099)
+        {
+            rtcHandler.resetAndRun();
+            uint8_t timeData[8] = {
+                0x00,
+                helpers::valueToBcd(s),
+                helpers::valueToBcd(mi),
+                helpers::valueToBcd(h),
+                helpers::valueToBcd(1),
+                helpers::valueToBcd(h),
+                helpers::valueToBcd(mo),
+                helpers::valueToBcd(y - 2000),
+            };
+            rtcHandler.setTime(timeData);
+            rtcHandler.update();
+        }
+        else
+        {
+            ESP_LOGE(TAG, "Invalid format for the date/time: YYYY-MM-DD HH:mm:ss");
         }
     }
 } // namespace
@@ -186,48 +323,33 @@ void setup()
     buttonHandler.setOnPressCallback(&onButtonPress);
     buttonHandler.setOnReleaseCallback(&OnButtonRelease);
     uartHandler.init(uartConfig::rxPin, uartConfig::txPin);
-    vTaskDelay(pdMS_TO_TICKS(3000));
-    ESP_LOGI(TAG, "== SETUP() ==");
+    vTaskDelay(pdMS_TO_TICKS(1000));
+    debugLog("== SETUP() ==");
     uartHandler.setCallback(&onSTMCommand);
     i2cHandler.scan();
-    // lcdHandle.init(i2cHandler.getMasterBus());
+
     ssd1306Handler.init(i2cHandler.getMasterBus());
     ssd1306Handler.createMeteoScreen();
     ssd1306Handler.createLightScreen();
     ssd1306Handler.createDateTimeScreen();
     ssd1306Handler.sendUpdates();
     initScreenValues();
+
     meteoHandler.init(meteoHandlerConfig);
     meteoHandler.setCallbackOnTemperatureUpdate(&onTemperatureUpdate);
     meteoHandler.setCallbackOnHumidityUpdate(&onHumidityUpdate);
     meteoHandler.setCallbackOnPressureUpdate(&onPressureUpdate);
+
     bh1750Handler.init(i2cHandler.getMasterBus());
     rtcHandler.init(i2cHandler.getMasterBus());
 
-    // rtcHandler.resetAndRun();
-    // uint8_t timeData[8] = {
-    //     0x00,
-    //     rtc::valueToBcd(0),
-    //     rtc::valueToBcd(45),
-    //     rtc::valueToBcd(15),
-    //     rtc::valueToBcd(1),
-    //     rtc::valueToBcd(23),
-    //     rtc::valueToBcd(11),
-    //     rtc::valueToBcd(26),
-    // };
-    // // rtcHandler.setTime(timeData);
+    consoleHandler.init();
+    consoleHandler.setCallbackOnCommand(&onUserCommand);
+    consoleHandler.setCallbackOnInput(&onUserInput);
+
     // vTaskDelay(pdMS_TO_TICKS(3000));
     rtcHandler.update();
-    // // rtcHandler.updateSeconds();
-    // vTaskDelay(pdMS_TO_TICKS(3000));
-    // rtcHandler.printTime();
-    // vTaskDelay(pdMS_TO_TICKS(3000));
-    // rtcHandler.printTime();
-    // vTaskDelay(pdMS_TO_TICKS(3000));
-    // rtcHandler.printTime();
-    // rtcHandler.updateSeconds();
-    // vTaskDelay(pdMS_TO_TICKS(3000));
-    // rtcHandler.updateSeconds();
+
     if (xTaskCreate(&updateDateTime, "UpdateTime", 2048, NULL, 2, NULL) != pdPASS)
     {
         abort();

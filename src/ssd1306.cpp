@@ -107,40 +107,12 @@ namespace ssd1306
         uint8_t hLineBuff[128];
         updateVirtualScreen(symbols::getHLineRect(hLineBuff, 128, 1, 6), 0, 8);
         using namespace symbols;
-        ValueFieldConfig dateTimeValueConfig = {
-            .startX = 0,
-            .startY = 2,
-            .showDecimals = false,
-            .showSign = false,
-            .decimalPlaces = 0,
-            .intDigits = 2,
-            .maxWidth = 0,
-            .gapWidth = 1,
-            .direction = DirectionFromX::RIGHT,
-            .size = symbols::Size::SMALL,
-        };
-        ValueHandle dateDD = createValueField(dateTimeValueConfig);
-        dateTimeValueConfig.startX = 20;
-        ValueHandle dateMM = createValueField(dateTimeValueConfig);
-        dateTimeValueConfig.startX = 40;
-        ValueHandle dateYYYY = createValueField(dateTimeValueConfig);
-        updateValueField(dateDD, 2, 0);
-        updateValueField(dateMM, 12, 0);
-        updateValueField(dateYYYY, 26, 0);
+    
         updateVirtualScreen(getSymbolRect(Symbol::MINUS, Size::SMALL), 14, 2);
         updateVirtualScreen(getSymbolRect(Symbol::MINUS, Size::SMALL), 34, 2);
 
-        dateTimeValueConfig.startX = 70;
-        ValueHandle timeHH = createValueField(dateTimeValueConfig);
-        dateTimeValueConfig.startX = 90;
-        ValueHandle timeMM = createValueField(dateTimeValueConfig);
-        dateTimeValueConfig.startX = 110;
-        ValueHandle timeSS = createValueField(dateTimeValueConfig);
-        updateValueField(timeHH, 14, 0);
-        updateValueField(timeMM, 58, 0);
-        updateValueField(timeSS, 23, 0);
-        updateVirtualScreen(getSymbolRect(Symbol::COLON, Size::SMALL), 84, 2);
-        updateVirtualScreen(getSymbolRect(Symbol::COLON, Size::SMALL), 104, 2);
+        updateVirtualScreen(getSymbolRect(Symbol::COLON, Size::SMALL), 89, 2);
+        updateVirtualScreen(getSymbolRect(Symbol::COLON, Size::SMALL), 109, 2);
     }
 
     // void SSD1306Handler::sendCommand(uint8_t *data, uint8_t size)

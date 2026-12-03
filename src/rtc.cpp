@@ -3,24 +3,15 @@
 #include "esp_log.h"
 #include <time.h>
 #include <sys/time.h>
+#include "helpers.hpp"
 
 namespace
 {
     const char *TAG = "RTC";
-
-    uint8_t bcdToValue(uint8_t bcd)
-    {
-        return ((bcd >> 4) * 10) + (bcd & 0xF);
-    }
 } // namespace
 
 namespace rtc
 {
-    uint8_t valueToBcd(uint8_t value)
-    {
-        return ((value / 10) << 4) | (value % 10);
-    }
-
     void RTCHandler::init(i2c_master_bus_handle_t masterBus)
     {
         i2c_device_config_t dev_config = {};
@@ -46,28 +37,6 @@ namespace rtc
         i2c_master_transmit(devHandle_, data, 2, -1);
     }
 
-    void RTCHandler::updateSeconds()
-    {
-        esp_err_t ret = i2c_master_transmit_receive(devHandle_, &secondsAddr_, 1, &seconds_, 1, -1);
-        if (ret == ESP_OK)
-        {
-            printf("Seconds: %d\n", seconds_);
-        }
-        // 3. Транзакції
-        // uint8_t write_buf[] = {0x00, 0xAF};
-        // uint8_t read_buf[4] = {0};
-
-        // Запис
-        // ESP_ERROR_CHECK(i2c_master_transmit(devHandle_, write_buf, sizeof(write_buf), -1));
-
-        // Читання
-        // ESP_ERROR_CHECK(i2c_master_receive(devHandle_, read_buf, sizeof(read_buf), -1));
-
-        // Запис з наступним читанням без STOP-біта (Repeated Start — для читання регістрів)
-        // uint8_t reg_addr = 0xD0;
-        // ESP_ERROR_CHECK(i2c_master_transmit_receive(devHandle_, &reg_addr, 1, read_buf, sizeof(read_buf), -1));
-    }
-
     void RTCHandler::update()
     {
         uint8_t read_buf[7] = {};
@@ -77,12 +46,12 @@ namespace rtc
             ESP_LOGE(TAG, "Error while trying to update time: %d", ret);
             return;
         }
-        time_.seconds = bcdToValue(read_buf[0]);
-        time_.minutes = bcdToValue(read_buf[1]);
-        time_.hours = bcdToValue(read_buf[2]);
-        time_.day = bcdToValue(read_buf[4]);
-        time_.month = bcdToValue(read_buf[5]);
-        time_.year = bcdToValue(read_buf[6]);
+        time_.seconds = helpers::bcdToValue(read_buf[0]);
+        time_.minutes = helpers::bcdToValue(read_buf[1]);
+        time_.hours = helpers::bcdToValue(read_buf[2]);
+        time_.day = helpers::bcdToValue(read_buf[4]);
+        time_.month = helpers::bcdToValue(read_buf[5]);
+        time_.year = helpers::bcdToValue(read_buf[6]);
         ESP_LOGI(TAG, "DateTime: %d-%d-%d %s%d:%s%d:%s%d", time_.year, time_.month, time_.day, time_.hours < 10 ? "0" : "", time_.hours, time_.minutes < 10 ? "0" : "", time_.minutes, time_.seconds < 10 ? "0" : "", time_.seconds);
         tm timeInfo = {};
         timeInfo.tm_sec = time_.seconds;

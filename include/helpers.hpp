@@ -73,4 +73,14 @@ namespace helpers
         constexpr uint32_t table[] = {1u, 10u, 100u, 1000u, 10000u, 100000u};
         return (n < 6) ? table[n] : 0u;
     }
+
+    inline uint8_t bcdToValue(uint8_t bcd)
+    {
+        return ((bcd >> 4) * 10) + (bcd & 0xF);
+    }
+
+    inline uint8_t valueToBcd(uint8_t value)
+    {
+        return ((value / 10) << 4) | (value % 10);
+    }
 } // helpers

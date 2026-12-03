@@ -22,7 +22,6 @@ namespace rtc
     public:
         void init(i2c_master_bus_handle_t masterBus);
         void resetAndRun();
-        void updateSeconds();
         void update();
         void setTime(uint8_t *data);
         void printTime();
