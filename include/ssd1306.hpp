@@ -77,9 +77,11 @@ namespace ssd1306
     {
     public:
         void init(i2c_master_bus_handle_t masterBus);
-        void sendCommand(uint8_t *data, uint8_t size);
+        void createMeteoScreen();
+        void createLightScreen();
+        void createDateTimeScreen();
+        // void sendCommand(uint8_t *data, uint8_t size);
         void sendCommand(std::initializer_list<uint8_t> bytes);
-        void sendData(symbols::Rect rect, uint8_t startX, uint8_t startY);
         ValueHandle createValueField(ValueFieldConfig &config);
         void updateValueField(ValueHandle handle, int32_t intPart, uint16_t fracPart);
         void updateVirtualScreen(symbols::Rect rect, uint8_t startX, uint8_t startY);
@@ -128,6 +130,8 @@ namespace ssd1306
         size_t rangeDataOffset_ = 0;
 
         ValueFieldSlot slots_[MAX_VALUE_FIELDS];
+
+        SemaphoreHandle_t mutex_ = nullptr;
 
         void compareChanges();
         void generateRangesToUpdate(EditRange *ranges, uint8_t *count);

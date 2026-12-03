@@ -7,6 +7,7 @@
 #include "symbols.hpp"
 #include "helpers.hpp"
 #include <cmath>
+#include "freertos_mutex.hpp"
 
 namespace
 {
@@ -42,6 +43,13 @@ namespace ssd1306
             return;
         }
 
+        mutex_ = xSemaphoreCreateMutex();
+        if (mutex_ == nullptr)
+        {
+            ESP_LOGE(TAG, "Mutex has not been created!");
+            return;
+        }
+
         sendCommand({CMD_SET_MUX_RATIO, 0x3F});
         sendCommand({CMD_DISPLAY_OFFSET, 0x00});
         sendCommand({CMD_SET_DISPLAY_START_LINE});
@@ -55,163 +63,115 @@ namespace ssd1306
         sendCommand({CMD_ENABLE_CHARGE_PUMP_REGULATOR, 0x14});
         clearScreen();
         sendCommand({CMD_DISPLAY_ON});
-
-        if (true)
-        {
-            updateVirtualScreen(symbols::temperatureIconRect, 1, 17);
-            updateVirtualScreen(symbols::degreeRect, 60, 16);
-            updateVirtualScreen(symbols::letterCRect, 65, 16);
-
-            updateVirtualScreen(symbols::humidityIconRect, 0, 32);
-            updateVirtualScreen(symbols::percendRect, 65, 32);
-
-            updateVirtualScreen(symbols::pressureIconRect, 0, 48);
-
-            updateVirtualScreen(symbols::lightnessIconRect, 95, 24);
-            uint8_t hLineBuff[128];
-            updateVirtualScreen(symbols::getHLineRect(hLineBuff, 128, 1, 6), 0, 8);
-            uint8_t vLineBuff[16];
-            updateVirtualScreen(symbols::getVLineRect(vLineBuff, 1, 48), 78, 16);
-            updateVirtualScreen(symbols::getVLineRect(vLineBuff, 1, 43), 120, 19);
-            updateVirtualScreen(symbols::getVLineRect(vLineBuff, 1, 43), 125, 19);
-            updateVirtualScreen(symbols::getVLineRect(vLineBuff, 2, 34), 122, 28);
-
-            for (uint8_t i = 0; i < 10; ++i)
-            {
-                hLineBuff[i] = 0b00100000;
-            }
-            symbols::Rect hLineRect = {
-                .width = 10,
-                .height = 8,
-                .data = hLineBuff,
-                .mask = hLineBuff,
-            };
-            updateVirtualScreen(hLineRect, 118, 56);
-            // ValueFieldConfig lightValueConfig = {
-
-            //     .startX = 82,
-            //     .startY = 48,
-            //     .showDecimals = false,
-            //     .showSign = false,
-            //     .decimalPlaces = 0,
-            //     .maxWidth = 0,
-            //     .gapWidth = 1,
-            //     .direction = DirectionFromX::RIGHT,
-            //     .size = symbols::Size::SMALL,
-            // };
-            // ValueHandle lightValueHandle = createValueField(lightValueConfig);
-            // updateValueField(lightValueHandle, 12345, 0);
-
-            ValueFieldConfig dateTimeValueConfig = {
-                .startX = 0,
-                .startY = 2,
-                .showDecimals = false,
-                .showSign = false,
-                .decimalPlaces = 0,
-                .intDigits = 2,
-                .maxWidth = 0,
-                .gapWidth = 1,
-                .direction = DirectionFromX::RIGHT,
-                .size = symbols::Size::SMALL,
-            };
-            ValueHandle dateDD = createValueField(dateTimeValueConfig);
-            dateTimeValueConfig.startX = 20;
-            ValueHandle dateMM = createValueField(dateTimeValueConfig);
-            dateTimeValueConfig.startX = 40;
-            ValueHandle dateYYYY = createValueField(dateTimeValueConfig);
-            updateValueField(dateDD, 2, 0);
-            updateValueField(dateMM, 12, 0);
-            updateValueField(dateYYYY, 26, 0);
-            updateVirtualScreen(symbols::minus8Rect, 14, 2);
-            updateVirtualScreen(symbols::minus8Rect, 34, 2);
-
-            dateTimeValueConfig.startX = 70;
-            ValueHandle timeHH = createValueField(dateTimeValueConfig);
-            dateTimeValueConfig.startX = 90;
-            ValueHandle timeMM = createValueField(dateTimeValueConfig);
-            dateTimeValueConfig.startX = 110;
-            ValueHandle timeSS = createValueField(dateTimeValueConfig);
-            updateValueField(timeHH, 14, 0);
-            updateValueField(timeMM, 58, 0);
-            updateValueField(timeSS, 23, 0);
-            updateVirtualScreen(symbols::colon8Rect, 84, 2);
-            updateVirtualScreen(symbols::colon8Rect, 104, 2);
-        }
-
-        if (false)
-        {
-            ValueFieldConfig leftConfig = {};
-            leftConfig.startX = 0;
-            leftConfig.startY = 32;
-            leftConfig.showDecimals = true;
-            leftConfig.showSign = true;
-            leftConfig.decimalPlaces = 1;
-            ValueFieldConfig rightConfig = {};
-            rightConfig.startX = 127;
-            rightConfig.startY = 32;
-            rightConfig.showDecimals = true;
-            rightConfig.showSign = true;
-            rightConfig.decimalPlaces = 1;
-            rightConfig.direction = DirectionFromX::LEFT;
-            ValueHandle leftHandle = createValueField(leftConfig);
-            ValueHandle rightHandle = createValueField(rightConfig);
-            updateValueField(leftHandle, 25, 5);
-            updateValueField(rightHandle, 25, 5);
-            sendUpdates();
-            vTaskDelay(pdMS_TO_TICKS(1000));
-            updateValueField(leftHandle, 24, 9);
-            updateValueField(rightHandle, 24, 9);
-            sendUpdates();
-            vTaskDelay(pdMS_TO_TICKS(1000));
-            updateValueField(leftHandle, -7, 1);
-            updateValueField(rightHandle, -7, 1);
-            sendUpdates();
-            vTaskDelay(pdMS_TO_TICKS(1000));
-            updateValueField(leftHandle, -15, 8);
-            updateValueField(rightHandle, -15, 8);
-            sendUpdates();
-            vTaskDelay(pdMS_TO_TICKS(1000));
-            updateValueField(leftHandle, 1, 1);
-            updateValueField(rightHandle, 1, 1);
-            sendUpdates();
-            vTaskDelay(pdMS_TO_TICKS(1000));
-        }
-
-        vTaskDelay(pdMS_TO_TICKS(1000));
-        debugLog(TAG, "Sending updates...");
-        vTaskDelay(pdMS_TO_TICKS(1000));
-        sendUpdates();
     }
 
-    void SSD1306Handler::sendCommand(uint8_t *data, uint8_t size)
+    void SSD1306Handler::createMeteoScreen()
     {
-        if (!devHandle_)
-        {
-            ESP_LOGE(TAG, "The sdd1306 device has not been initialized!");
-            return;
-        }
-        if (data == nullptr)
-        {
-            ESP_LOGE(TAG, "No data is provided");
-            return;
-        }
-        if (size < 1)
-        {
-            ESP_LOGE(TAG, "Size must be > 0");
-            return;
-        }
+        using namespace symbols;
+        updateVirtualScreen(getSymbolRect(Symbol::TEMPERATURE_ICON), 1, 17);
+        updateVirtualScreen(getSymbolRect(Symbol::DEGREE), 60, 16);
+        updateVirtualScreen(getLetterRect(Letter::C), 65, 16);
 
-        uint8_t cmd[size + 1] = {
-            0x00 // Command
-        };
-        memcpy(&cmd[1], data, size);
-        esp_err_t ret;
-        ret = i2c_master_transmit(devHandle_, cmd, sizeof(cmd), TIMEOUT);
-        if (ret != ESP_OK)
-        {
-            ESP_LOGE(TAG, "Data transmit has been failed!");
-        }
+        updateVirtualScreen(getSymbolRect(Symbol::HUMIDITY_ICON), 0, 32);
+        updateVirtualScreen(getSymbolRect(Symbol::PERCENT), 63, 32);
+        updateVirtualScreen(getSymbolRect(Symbol::PRESSURE_ICON), 0, 48);
+        updateVirtualScreen(getLetterRect(Letter::cyrM), 60, 53);
+        updateVirtualScreen(getLetterRect(Letter::cyrM), 66, 53);
     }
+
+    void SSD1306Handler::createLightScreen()
+    {
+        using namespace symbols;
+        updateVirtualScreen(getSymbolRect(Symbol::LIGHTNESS_ICON), 95, 24);
+        uint8_t vLineBuff[16];
+        updateVirtualScreen(getVLineRect(vLineBuff, 1, 48), 78, 16);
+        updateVirtualScreen(getVLineRect(vLineBuff, 1, 43), 120, 19);
+        updateVirtualScreen(getVLineRect(vLineBuff, 1, 43), 125, 19);
+        updateVirtualScreen(getVLineRect(vLineBuff, 2, 34), 122, 28);
+        uint8_t hLineBuff[10];
+        for (uint8_t i = 0; i < 10; ++i)
+        {
+            hLineBuff[i] = 0b00100000;
+        }
+        symbols::Rect hLineRect = {
+            .width = 10,
+            .height = 8,
+            .data = hLineBuff,
+            .mask = hLineBuff,
+        };
+        updateVirtualScreen(hLineRect, 118, 56);
+    }
+
+    void SSD1306Handler::createDateTimeScreen()
+    {
+        uint8_t hLineBuff[128];
+        updateVirtualScreen(symbols::getHLineRect(hLineBuff, 128, 1, 6), 0, 8);
+        using namespace symbols;
+        ValueFieldConfig dateTimeValueConfig = {
+            .startX = 0,
+            .startY = 2,
+            .showDecimals = false,
+            .showSign = false,
+            .decimalPlaces = 0,
+            .intDigits = 2,
+            .maxWidth = 0,
+            .gapWidth = 1,
+            .direction = DirectionFromX::RIGHT,
+            .size = symbols::Size::SMALL,
+        };
+        ValueHandle dateDD = createValueField(dateTimeValueConfig);
+        dateTimeValueConfig.startX = 20;
+        ValueHandle dateMM = createValueField(dateTimeValueConfig);
+        dateTimeValueConfig.startX = 40;
+        ValueHandle dateYYYY = createValueField(dateTimeValueConfig);
+        updateValueField(dateDD, 2, 0);
+        updateValueField(dateMM, 12, 0);
+        updateValueField(dateYYYY, 26, 0);
+        updateVirtualScreen(getSymbolRect(Symbol::MINUS, Size::SMALL), 14, 2);
+        updateVirtualScreen(getSymbolRect(Symbol::MINUS, Size::SMALL), 34, 2);
+
+        dateTimeValueConfig.startX = 70;
+        ValueHandle timeHH = createValueField(dateTimeValueConfig);
+        dateTimeValueConfig.startX = 90;
+        ValueHandle timeMM = createValueField(dateTimeValueConfig);
+        dateTimeValueConfig.startX = 110;
+        ValueHandle timeSS = createValueField(dateTimeValueConfig);
+        updateValueField(timeHH, 14, 0);
+        updateValueField(timeMM, 58, 0);
+        updateValueField(timeSS, 23, 0);
+        updateVirtualScreen(getSymbolRect(Symbol::COLON, Size::SMALL), 84, 2);
+        updateVirtualScreen(getSymbolRect(Symbol::COLON, Size::SMALL), 104, 2);
+    }
+
+    // void SSD1306Handler::sendCommand(uint8_t *data, uint8_t size)
+    // {
+    //     if (!devHandle_)
+    //     {
+    //         ESP_LOGE(TAG, "The sdd1306 device has not been initialized!");
+    //         return;
+    //     }
+    //     if (data == nullptr)
+    //     {
+    //         ESP_LOGE(TAG, "No data is provided");
+    //         return;
+    //     }
+    //     if (size < 1)
+    //     {
+    //         ESP_LOGE(TAG, "Size must be > 0");
+    //         return;
+    //     }
+
+    //     uint8_t cmd[size + 1] = {
+    //         0x00 // Command
+    //     };
+    //     memcpy(&cmd[1], data, size);
+    //     esp_err_t ret;
+    //     ret = i2c_master_transmit(devHandle_, cmd, sizeof(cmd), TIMEOUT);
+    //     if (ret != ESP_OK)
+    //     {
+    //         ESP_LOGE(TAG, "Data transmit has been failed!");
+    //     }
+    // }
 
     void SSD1306Handler::sendCommand(std::initializer_list<uint8_t> bytes)
     {
@@ -235,83 +195,6 @@ namespace ssd1306
         if (ret != ESP_OK)
         {
             ESP_LOGE(TAG, "Command transmit has been failed!");
-        }
-    }
-
-    void SSD1306Handler::sendData(symbols::Rect rect, uint8_t startX, uint8_t startY)
-    {
-        debugLog(TAG, "== sendData() ==");
-
-        const uint8_t startPage = startY / 8;
-        const uint8_t endPage = (startY + rect.height - 1) / 8;
-        debugLog(TAG, "startPage: %d", startPage);
-        debugLog(TAG, "endPage: %d", endPage);
-        const uint8_t endX = startX + rect.width - 1;
-        // const uint8_t endY = startY + rect.height - 1;
-
-        const uint8_t startPageShift = startY % 8;
-        const uint8_t endPageShift = (startY + rect.height) % 8;
-
-        debugLog(TAG, "endX: %d", endX);
-        debugLog(TAG, "startPageShift: %d", startPageShift);
-        debugLog(TAG, "endPageShift: %d", endPageShift);
-
-        uint16_t newBuffSize = rect.width * (endPage - startPage + 1);
-        uint8_t newBuff[newBuffSize];
-        for (size_t col = startX; col <= endX; ++col)
-        {
-            for (size_t page = startPage; page <= endPage; ++page)
-            {
-                uint8_t oldDataLowBit = (page == startPage && startPageShift != 0) ? startPageShift - 1 : helpers::NO_BIT;
-                uint8_t oldDataHighBit = (page == endPage && endPageShift != 0) ? endPageShift : helpers::NO_BIT;
-                uint8_t oldDataMask = helpers::maskOnes(oldDataLowBit, oldDataHighBit);
-                uint8_t newDataMask = static_cast<uint8_t>(~oldDataMask);
-
-                uint16_t newDataIndex = page == startPage ? (col - startX) : (page - startPage - (startPageShift == 0 ? 0 : 1)) * rect.width + col - startX;
-                bool hasNextChunk = ((newDataIndex + rect.width) < rect.size()) && (page < endPage);
-                uint16_t newDataNextChunkIndex = hasNextChunk ? newDataIndex + rect.width : 0;
-                uint8_t newData;
-                if (page == startPage)
-                {
-                    newData = (rect.data[newDataIndex] << startPageShift);
-                }
-                else
-                {
-                    newData = rect.data[newDataIndex] >> ((8 - startPageShift) % 8);
-                    if (hasNextChunk)
-                    {
-                        uint8_t newDataNextChunk = rect.data[newDataNextChunkIndex] << (startPageShift);
-                        newData = (newData) | (newDataNextChunk & helpers::maskHighOnes(startPageShift));
-                    }
-                }
-
-                uint8_t oldData = screenBuf_[col][page];
-                newBuff[(page - startPage) * rect.width + col - startX] = (newData & newDataMask) | (oldData & oldDataMask);
-            }
-        }
-
-        sendCommand({0x20, 0x00});
-        sendCommand({0x21, startX, endX});
-        sendCommand({
-            0x22,
-            startPage,
-            endPage,
-        });
-        uint8_t cmd[newBuffSize + 1] = {
-            0x40, // Graphic data
-        };
-        memcpy(&cmd[1], newBuff, newBuffSize);
-        debugLog(TAG, "New buffer size: %d", newBuffSize);
-        esp_err_t ret;
-        debugLog(TAG, "Transmitting data...");
-        ret = i2c_master_transmit(devHandle_, cmd, sizeof(cmd), TIMEOUT);
-        if (ret != ESP_OK)
-        {
-            ESP_LOGE(TAG, "Graphic data transmit has been failed!");
-        }
-        else
-        {
-            debugLog(TAG, "Done");
         }
     }
 
@@ -362,6 +245,7 @@ namespace ssd1306
 
     void SSD1306Handler::applyValueFieldToVirtualScreen(ValueFieldSlot &slot)
     {
+        using namespace symbols;
         debugLog(TAG, "== applyValueFieldToVirtualScreen() ==");
         if (!slot.active || !slot.hasValue)
         {
@@ -372,16 +256,17 @@ namespace ssd1306
 
         if (slot.config.direction == DirectionFromX::RIGHT)
         {
+
             if (slot.config.showSign)
             {
-                slot.rects[slot.rectCount++] = (slot.lastIntPart < 0) ? symbols::minusRect : symbols::plusRect;
+                slot.rects[slot.rectCount++] = (slot.lastIntPart < 0) ? getSymbolRect(Symbol::MINUS) : getSymbolRect(Symbol::PLUS);
             }
 
             addIntPartToValueFieldSlot(slot, slot.lastIntPart);
 
             if (slot.config.showDecimals)
             {
-                slot.rects[slot.rectCount++] = slot.config.size == symbols::Size::SMALL ? symbols::dot8Rect : symbols::dotRect;
+                slot.rects[slot.rectCount++] = getSymbolRect(Symbol::DOT, slot.config.size);
                 addFracPartToValueFieldSlot(slot, slot.lastFracPart);
             }
         }
@@ -390,12 +275,12 @@ namespace ssd1306
             if (slot.config.showDecimals)
             {
                 addFracPartToValueFieldSlot(slot, slot.lastFracPart);
-                slot.rects[slot.rectCount++] = slot.config.size == symbols::Size::SMALL ? symbols::dot8Rect : symbols::dotRect;
+                slot.rects[slot.rectCount++] = getSymbolRect(Symbol::DOT, slot.config.size);
             }
             addIntPartToValueFieldSlot(slot, slot.lastIntPart);
             if (slot.config.showSign)
             {
-                slot.rects[slot.rectCount++] = (slot.lastIntPart < 0) ? symbols::minusRect : symbols::plusRect;
+                slot.rects[slot.rectCount++] = (slot.lastIntPart < 0) ? getSymbolRect(Symbol::MINUS) : getSymbolRect(Symbol::PLUS);
             }
         }
 
@@ -519,52 +404,56 @@ namespace ssd1306
         const int32_t startYSigned = static_cast<int32_t>(startY);
         const int32_t rectHeightSigned = static_cast<int32_t>(rect.height);
 
-        for (size_t col = startX; col <= endX; ++col)
+        mutex::MutexGuard lock(mutex_);
+        if (lock.isLocked())
         {
-            const size_t colOffset = col - startX;
-
-            for (size_t page = startPage; page <= endPage; ++page)
+            for (size_t col = startX; col <= endX; ++col)
             {
-                uint8_t newData = 0;
-                uint8_t applyMask = 0;
+                const size_t colOffset = col - startX;
 
-                for (uint8_t bit = 0; bit < 8; ++bit)
+                for (size_t page = startPage; page <= endPage; ++page)
                 {
-                    const int32_t screenY = static_cast<int32_t>(page) * 8 + static_cast<int32_t>(bit);
-                    const int32_t relY = screenY - startYSigned;
+                    uint8_t newData = 0;
+                    uint8_t applyMask = 0;
 
-                    if (relY < 0 || relY >= rectHeightSigned)
+                    for (uint8_t bit = 0; bit < 8; ++bit)
                     {
-                        continue;
-                    }
+                        const int32_t screenY = static_cast<int32_t>(page) * 8 + static_cast<int32_t>(bit);
+                        const int32_t relY = screenY - startYSigned;
 
-                    const size_t rectBand = static_cast<size_t>(relY) / 8;
-                    const uint8_t rectBit = static_cast<uint8_t>(relY % 8);
-                    const size_t idx = rectBand * rect.width + colOffset;
-
-                    if (idx >= rect.size())
-                    {
-                        continue;
-                    }
-
-                    const uint8_t maskByte = (rect.mask != nullptr) ? rect.mask[idx] : 0xFF;
-                    const bool allowChange = ((maskByte >> rectBit) & 0x01u) != 0;
-
-                    if (allowChange)
-                    {
-                        const uint8_t dataBit = static_cast<uint8_t>((rect.data[idx] >> rectBit) & 0x01u);
-                        const uint8_t bitPosMask = static_cast<uint8_t>(1u << bit);
-                        applyMask = static_cast<uint8_t>(applyMask | bitPosMask);
-                        if (dataBit != 0)
+                        if (relY < 0 || relY >= rectHeightSigned)
                         {
-                            newData = static_cast<uint8_t>(newData | bitPosMask);
+                            continue;
+                        }
+
+                        const size_t rectBand = static_cast<size_t>(relY) / 8;
+                        const uint8_t rectBit = static_cast<uint8_t>(relY % 8);
+                        const size_t idx = rectBand * rect.width + colOffset;
+
+                        if (idx >= rect.size())
+                        {
+                            continue;
+                        }
+
+                        const uint8_t maskByte = (rect.mask != nullptr) ? rect.mask[idx] : 0xFF;
+                        const bool allowChange = ((maskByte >> rectBit) & 0x01u) != 0;
+
+                        if (allowChange)
+                        {
+                            const uint8_t dataBit = static_cast<uint8_t>((rect.data[idx] >> rectBit) & 0x01u);
+                            const uint8_t bitPosMask = static_cast<uint8_t>(1u << bit);
+                            applyMask = static_cast<uint8_t>(applyMask | bitPosMask);
+                            if (dataBit != 0)
+                            {
+                                newData = static_cast<uint8_t>(newData | bitPosMask);
+                            }
                         }
                     }
-                }
 
-                const uint8_t oldData = virtualBuf_[page][col];
-                virtualBuf_[page][col] = static_cast<uint8_t>(
-                    (newData & applyMask) | (oldData & static_cast<uint8_t>(~applyMask)));
+                    const uint8_t oldData = virtualBuf_[page][col];
+                    virtualBuf_[page][col] = static_cast<uint8_t>(
+                        (newData & applyMask) | (oldData & static_cast<uint8_t>(~applyMask)));
+                }
             }
         }
     }
@@ -584,7 +473,7 @@ namespace ssd1306
         ret = i2c_master_transmit(devHandle_, cmd, sizeof(cmd), TIMEOUT);
         if (ret != ESP_OK)
         {
-            ESP_LOGE(TAG, "Graphic data transmit has been failed!");
+            ESP_LOGE(TAG, "Clear screen transmit has been failed!");
         }
     }
 
@@ -747,48 +636,52 @@ namespace ssd1306
     {
         debugLog(TAG, "== sendUpdates() ==");
         uint64_t startTime = esp_timer_get_time();
-        compareChanges();
-        if (!isDirty_)
+        mutex::MutexGuard lock(mutex_);
+        if (lock.isLocked())
         {
-            return;
-        }
-
-        EditRange editRanges[MAX_RANGE_COUNT];
-        uint8_t rangeCount = 0;
-        generateRangesToUpdate(editRanges, &rangeCount);
-        for (uint8_t i = 0; i < rangeCount; ++i)
-        {
-            debugLog(TAG, "Sending update for range %d", i);
-            uint16_t buffSize = (editRanges[i].endCol - editRanges[i].startCol + 1) * (editRanges[i].endPage - editRanges[i].startPage + 1);
-            sendCommand({0x20, 0x00});
-            sendCommand({0x21, editRanges[i].startCol, editRanges[i].endCol});
-            sendCommand({
-                0x22,
-                editRanges[i].startPage,
-                editRanges[i].endPage,
-            });
-            uint8_t cmd[buffSize + 1] = {
-                0x40, // Graphic data
-            };
-            memcpy(&cmd[1], editRanges[i].data, buffSize);
-            debugLog(TAG, "New buffer size: %d", buffSize);
-            esp_err_t ret;
-            debugLog(TAG, "Transmitting data...");
-            ret = i2c_master_transmit(devHandle_, cmd, sizeof(cmd), TIMEOUT);
-            if (ret != ESP_OK)
+            compareChanges();
+            if (!isDirty_)
             {
-                ESP_LOGE(TAG, "Graphic data transmit has been failed!");
+                return;
             }
-            else
+
+            EditRange editRanges[MAX_RANGE_COUNT];
+            uint8_t rangeCount = 0;
+            generateRangesToUpdate(editRanges, &rangeCount);
+            for (uint8_t i = 0; i < rangeCount; ++i)
             {
-                for (uint8_t page = editRanges[i].startPage; page <= editRanges[i].endPage; ++page)
+                debugLog(TAG, "Sending update for range %d", i);
+                uint16_t buffSize = (editRanges[i].endCol - editRanges[i].startCol + 1) * (editRanges[i].endPage - editRanges[i].startPage + 1);
+                sendCommand({0x20, 0x00});
+                sendCommand({0x21, editRanges[i].startCol, editRanges[i].endCol});
+                sendCommand({
+                    0x22,
+                    editRanges[i].startPage,
+                    editRanges[i].endPage,
+                });
+                uint8_t cmd[buffSize + 1] = {
+                    0x40, // Graphic data
+                };
+                memcpy(&cmd[1], editRanges[i].data, buffSize);
+                debugLog(TAG, "New buffer size: %d", buffSize);
+                esp_err_t ret;
+                debugLog(TAG, "Transmitting data...");
+                ret = i2c_master_transmit(devHandle_, cmd, sizeof(cmd), TIMEOUT);
+                if (ret != ESP_OK)
                 {
-                    for (uint8_t col = editRanges[i].startCol; col <= editRanges[i].endCol; ++col)
-                    {
-                        screenBuf_[page][col] = virtualBuf_[page][col];
-                    }
+                    ESP_LOGE(TAG, "Graphic data transmit has been failed!");
                 }
-                debugLog(TAG, "Done");
+                else
+                {
+                    for (uint8_t page = editRanges[i].startPage; page <= editRanges[i].endPage; ++page)
+                    {
+                        for (uint8_t col = editRanges[i].startCol; col <= editRanges[i].endCol; ++col)
+                        {
+                            screenBuf_[page][col] = virtualBuf_[page][col];
+                        }
+                    }
+                    debugLog(TAG, "Done");
+                }
             }
         }
         uint64_t endTime = esp_timer_get_time();

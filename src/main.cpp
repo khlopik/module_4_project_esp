@@ -192,6 +192,10 @@ void setup()
     i2cHandler.scan();
     // lcdHandle.init(i2cHandler.getMasterBus());
     ssd1306Handler.init(i2cHandler.getMasterBus());
+    ssd1306Handler.createMeteoScreen();
+    ssd1306Handler.createLightScreen();
+    ssd1306Handler.createDateTimeScreen();
+    ssd1306Handler.sendUpdates();
     initScreenValues();
     meteoHandler.init(meteoHandlerConfig);
     meteoHandler.setCallbackOnTemperatureUpdate(&onTemperatureUpdate);
