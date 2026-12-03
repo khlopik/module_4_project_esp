@@ -1,7 +1,8 @@
 #pragma once
 
-#include "driver/i2c_master.h"
+// #include "driver/i2c_master.h"
 #include <time.h>
+#include "i2c.hpp"
 
 namespace rtc
 {
@@ -20,13 +21,14 @@ namespace rtc
     class RTCHandler
     {
     public:
-        void init(i2c_master_bus_handle_t masterBus);
+        void init(i2c::I2CHandler *i2cHandler);
         void resetAndRun();
         void update();
         void setTime(uint8_t *data);
         void printTime();
 
     private:
+        i2c::I2CHandler *i2cHandler_ = nullptr;
         i2c_master_dev_handle_t devHandle_;
         uint8_t secondsAddr_ = 0x00;
         uint8_t seconds_;

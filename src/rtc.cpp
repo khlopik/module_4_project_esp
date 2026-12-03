@@ -4,6 +4,7 @@
 #include <time.h>
 #include <sys/time.h>
 #include "helpers.hpp"
+// #include "i2c.hpp"
 
 namespace
 {
@@ -12,14 +13,20 @@ namespace
 
 namespace rtc
 {
-    void RTCHandler::init(i2c_master_bus_handle_t masterBus)
+    void RTCHandler::init(i2c::I2CHandler *i2cHandler)
     {
+        i2cHandler_ = i2cHandler;
+        if (!i2cHandler_)
+        {
+            ESP_LOGE(TAG, "i2cHandler has not been passed!");
+            return;
+        }
         i2c_device_config_t dev_config = {};
         dev_config.dev_addr_length = I2C_ADDR_BIT_LEN_7;
         dev_config.device_address = 0x68;
         dev_config.scl_speed_hz = i2cConfig::clockSpeedHz;
 
-        ESP_ERROR_CHECK(i2c_master_bus_add_device(masterBus, &dev_config, &devHandle_));
+        ESP_ERROR_CHECK(i2c_master_bus_add_device(i2cHandler_->getMasterBus(), &dev_config, &devHandle_));
 
         if (!devHandle_)
         {
@@ -34,13 +41,13 @@ namespace rtc
     void RTCHandler::resetAndRun()
     {
         uint8_t data[2] = {secondsAddr_, 0x00};
-        i2c_master_transmit(devHandle_, data, 2, -1);
+        i2cHandler_->transmit(devHandle_, data, 2);
     }
 
     void RTCHandler::update()
     {
         uint8_t read_buf[7] = {};
-        esp_err_t ret = i2c_master_transmit_receive(devHandle_, &secondsAddr_, 1, read_buf, sizeof(read_buf), -1);
+        esp_err_t ret = i2cHandler_->transmitReceive(devHandle_, &secondsAddr_, 1, read_buf, sizeof(read_buf));
         if (ret != ESP_OK)
         {
             ESP_LOGE(TAG, "Error while trying to update time: %d", ret);
@@ -70,7 +77,7 @@ namespace rtc
 
     void RTCHandler::setTime(uint8_t *data)
     {
-        ESP_ERROR_CHECK(i2c_master_transmit(devHandle_, data, 8, -1));
+        i2cHandler_->transmit(devHandle_, data, 8);
     }
 
     void RTCHandler::printTime()

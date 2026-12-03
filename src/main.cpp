@@ -341,7 +341,7 @@ void setup()
     meteoHandler.setCallbackOnPressureUpdate(&onPressureUpdate);
 
     bh1750Handler.init(i2cHandler.getMasterBus());
-    rtcHandler.init(i2cHandler.getMasterBus());
+    rtcHandler.init(&i2cHandler);
 
     consoleHandler.init();
     consoleHandler.setCallbackOnCommand(&onUserCommand);
