@@ -39,7 +39,11 @@ namespace uart
     void UartHandler::checkMessagesTask(void *pvParams)
     {
         auto *self = static_cast<UartHandler *>(pvParams);
-        self->checkMessagesLoop();
+        if (self)
+        {
+            self->checkMessagesLoop();
+        }
+        vTaskDelete(NULL);
     }
 
     void UartHandler::checkMessagesLoop()
@@ -88,7 +92,11 @@ namespace uart
     void UartHandler::sendMessagesTask(void *pvParams)
     {
         auto *self = static_cast<UartHandler *>(pvParams);
-        self->sendMessagesLoop();
+        if (self)
+        {
+            self->sendMessagesLoop();
+        }
+        vTaskDelete(NULL);
     }
 
     void UartHandler::sendMessagesLoop()

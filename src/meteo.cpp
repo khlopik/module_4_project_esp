@@ -15,7 +15,7 @@ namespace
     const char *TAG = "METEO";
     const bool kEnableFileLogs = false;
 
-#define debugLog(fmt, ...)                \
+#define debugLog(fmt, ...)                     \
     do                                         \
     {                                          \
         if (kEnableFileLogs)                   \
@@ -83,7 +83,11 @@ namespace meteo
     void MeteoHandler::updateTask(void *pvParams)
     {
         auto *self = static_cast<MeteoHandler *>(pvParams);
-        self->updateLoop();
+        if (self)
+        {
+            self->updateLoop();
+        }
+        vTaskDelete(NULL);
     }
 
     void MeteoHandler::updateTemperature()
