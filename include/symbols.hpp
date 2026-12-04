@@ -1,10 +1,14 @@
 #pragma once
 
 #include <stdio.h>
+#include <cstdarg>
 #include "helpers.hpp"
+#include "logger.hpp"
 
 namespace symbols
 {
+    inline logger::Logger log_{"SYMBOLS", logger::LogLevel::ERRORS};
+
     struct Rect
     {
         uint8_t width;
@@ -482,11 +486,11 @@ namespace symbols
 
     inline Rect getVLineRect(uint8_t *data, uint8_t width, uint8_t height)
     {
-        ESP_LOGI("SYMBOLS", "== getVLineRect() ==");
+        log_.i("== getVLineRect() ==");
         uint8_t lastPage = (height - 1) / 8;
         for (uint8_t page = 0; page <= lastPage; ++page)
         {
-            ESP_LOGI("SYMBOLS", "page: %d", page);
+            log_.i("SYMBOLS", "page: %d", page);
             uint8_t buffItem;
             if (page == lastPage && height % 8 != 0)
             {
@@ -496,7 +500,7 @@ namespace symbols
             {
                 buffItem = 0b11111111;
             }
-            ESP_LOGI("SYMBOLS", "buffItem: %d", buffItem);
+            log_.i("SYMBOLS", "buffItem: %d", buffItem);
             helpers::printBinary(buffItem, "buffItem");
             for (uint8_t col = 0; col < width; ++col)
             {

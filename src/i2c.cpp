@@ -7,6 +7,16 @@
 namespace
 {
     const char *TAG = "I2C";
+    const bool enableDebugLogs = true;
+
+#define debugLog(fmt, ...)                     \
+    do                                         \
+    {                                          \
+        if (enableDebugLogs)                   \
+        {                                      \
+            ESP_LOGI(TAG, fmt, ##__VA_ARGS__); \
+        }                                      \
+    } while (0)
 } // namespace
 
 namespace i2c
@@ -111,6 +121,11 @@ namespace i2c
             if (ret != ESP_OK)
             {
                 ESP_LOGE(TAG, "Error while transmitting/receiving data: %s", esp_err_to_name(ret));
+                debugLog("sendSize: %d", sendSize);
+                for (size_t i = 0; i < sendSize; ++i)
+                {
+                    debugLog("sendData[%d]: 0x%02" PRIX8, i, sendData[i]);
+                }
             }
             return ret;
         }

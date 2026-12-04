@@ -6,6 +6,7 @@
 #include <initializer_list>
 #include "symbols.hpp"
 #include "i2c.hpp"
+#include "logger.hpp"
 
 namespace
 {
@@ -46,7 +47,6 @@ namespace ssd1306
         LEFT,
     };
 
-
     struct ValueFieldConfig
     {
         uint8_t startX = 0;
@@ -82,7 +82,7 @@ namespace ssd1306
         void createLightScreen();
         void createDateTimeScreen();
         // void sendCommand(uint8_t *data, uint8_t size);
-        void sendCommand(std::initializer_list<uint8_t> bytes);
+        esp_err_t sendCommand(std::initializer_list<uint8_t> bytes);
         ValueHandle createValueField(ValueFieldConfig &config);
         void updateValueField(ValueHandle handle, int32_t intPart, uint16_t fracPart);
         void updateVirtualScreen(symbols::Rect rect, uint8_t startX, uint8_t startY);
@@ -140,6 +140,6 @@ namespace ssd1306
         void applyValueFieldToVirtualScreen(ValueFieldSlot &slot);
         void addIntPartToValueFieldSlot(ValueFieldSlot &slot, int32_t intPart);
         void addFracPartToValueFieldSlot(ValueFieldSlot &slot, int16_t fracPart);
-
+        logger::Logger log_{"SSD1306", logger::LogLevel::ERRORS};
     };
 } // sdd1306

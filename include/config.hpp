@@ -27,7 +27,7 @@ namespace i2cConfig
     constexpr gpio_num_t sdaPin = GPIO_NUM_6;
     constexpr gpio_num_t sclPin = GPIO_NUM_5;
     constexpr gpio_num_t rstPin = GPIO_NUM_NC;
-    constexpr uint32_t clockSpeedHz = 400 * 1000;
+    constexpr uint32_t clockSpeedHz = 100 * 1000;
 }
 
 namespace ledConfig
@@ -48,6 +48,7 @@ namespace lcdConfig
 
 namespace meteoConfig
 {
+    constexpr uint8_t i2cAddress = 0x76;
     constexpr uint16_t refreshIntervalMs = 1000;
     constexpr uint8_t tempDecimalPlaces = 1;
     constexpr uint8_t humidDecimalPlaces = 1;

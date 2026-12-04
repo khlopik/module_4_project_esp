@@ -132,6 +132,50 @@ namespace
         ssd1306Handler.sendUpdates();
     }
 
+    void updateMeteo(void *pvParams)
+    {
+        constexpr int32_t NOT_SET = 0xFFFF;
+        int32_t lastTemp = NOT_SET;
+        uint32_t lastHum = NOT_SET;
+        uint32_t lastPres = NOT_SET;
+
+        while (true)
+        {
+            int32_t temp = meteoHandler.getTempScaled();
+            if (temp != lastTemp)
+            {
+                lastTemp = temp;
+                int32_t intPart = temp / 10;
+                uint16_t fracPart = temp % 10;
+                ESP_LOGI(TAG, "temp int part: %d", intPart);
+                ESP_LOGI(TAG, "temp frac part: %d", fracPart);
+                ssd1306Handler.updateValueField(screenHandles.temp, intPart, fracPart);
+            }
+
+            uint32_t hum = meteoHandler.getHumScaled();
+            if (hum != lastHum)
+            {
+                lastHum = hum;
+                int32_t intPart = hum / 10;
+                uint16_t fracPart = hum % 10;
+                ESP_LOGI(TAG, "hum int part: %d", intPart);
+                ESP_LOGI(TAG, "hum frac part: %d", fracPart);
+                ssd1306Handler.updateValueField(screenHandles.humid, intPart, fracPart);
+            }
+
+            uint32_t pres = meteoHandler.getPresScaled();
+            if (pres != lastPres)
+            {
+                lastPres = pres;
+                ESP_LOGI(TAG, "pres int part: %d", pres);
+                ssd1306Handler.updateValueField(screenHandles.pres, pres, 0);
+            }
+            ssd1306Handler.sendUpdates();
+
+            vTaskDelay(pdMS_TO_TICKS(1000));
+        }
+    }
+
     void updateDateTime(void *pvParams)
     {
         struct CurrentValue
@@ -323,7 +367,7 @@ void setup()
     buttonHandler.setOnPressCallback(&onButtonPress);
     buttonHandler.setOnReleaseCallback(&OnButtonRelease);
     uartHandler.init(uartConfig::rxPin, uartConfig::txPin);
-    vTaskDelay(pdMS_TO_TICKS(1000));
+    vTaskDelay(pdMS_TO_TICKS(3000));
     debugLog("== SETUP() ==");
     uartHandler.setCallback(&onSTMCommand);
     i2cHandler.scan();
@@ -335,7 +379,7 @@ void setup()
     ssd1306Handler.sendUpdates();
     initScreenValues();
 
-    meteoHandler.init(meteoHandlerConfig);
+    meteoHandler.init(&i2cHandler, meteoHandlerConfig);
     meteoHandler.setCallbackOnTemperatureUpdate(&onTemperatureUpdate);
     meteoHandler.setCallbackOnHumidityUpdate(&onHumidityUpdate);
     meteoHandler.setCallbackOnPressureUpdate(&onPressureUpdate);
@@ -349,6 +393,11 @@ void setup()
 
     // vTaskDelay(pdMS_TO_TICKS(3000));
     rtcHandler.update();
+
+    if (xTaskCreate(&updateMeteo, "UpdateMeteo", 2048, NULL, 2, NULL) != pdPASS)
+    {
+        abort();
+    }
 
     if (xTaskCreate(&updateDateTime, "UpdateTime", 2048, NULL, 2, NULL) != pdPASS)
     {

@@ -1,7 +1,7 @@
 #pragma once
 
 #include <stdio.h>
-#include <esp_log.h>
+#include "logger.hpp"
 
 #define BYTE_TO_BINARY_PATTERN "%c%c%c%c%c%c%c%c"
 #define BYTE_TO_BINARY(byte)         \
@@ -16,6 +16,7 @@
 
 namespace helpers
 {
+    inline logger::Logger log_{"HELPERS", logger::LogLevel::ERRORS};
     constexpr uint8_t NO_BIT = 0xFFu;
 
     // Ones to the N's bit
@@ -60,11 +61,11 @@ namespace helpers
     {
         if (name != nullptr)
         {
-            ESP_LOGI("HELPERS", "%s = 0b" BYTE_TO_BINARY_PATTERN, name, BYTE_TO_BINARY(value));
+            log_.i("%s = 0b" BYTE_TO_BINARY_PATTERN, name, BYTE_TO_BINARY(value));
         }
         else
         {
-            ESP_LOGI("HELPERS", "val = 0b" BYTE_TO_BINARY_PATTERN, BYTE_TO_BINARY(value));
+            log_.i("val = 0b" BYTE_TO_BINARY_PATTERN, BYTE_TO_BINARY(value));
         }
     }
 
@@ -82,5 +83,10 @@ namespace helpers
     inline uint8_t valueToBcd(uint8_t value)
     {
         return ((value / 10) << 4) | (value % 10);
+    }
+
+    inline int32_t roundDiv10(int32_t value)
+    {
+        return (value >= 0) ? ((value + 5) / 10) : ((value - 5) / 10);
     }
 } // helpers

@@ -1,6 +1,5 @@
 #include "ssd1306.hpp"
 #include "config.hpp"
-#include <esp_log.h>
 #include <cstring>
 #include "freertos/FreeRTOS.h"
 #include "esp_timer.h"
@@ -8,22 +7,7 @@
 #include "helpers.hpp"
 #include <cmath>
 #include "freertos_mutex.hpp"
-
-namespace
-{
-    const char *TAG = "SDD1306";
-    const bool kEnableFileLogs = false;
-
-#define debugLog(tag, fmt, ...)                \
-    do                                         \
-    {                                          \
-        if (kEnableFileLogs)                   \
-        {                                      \
-            ESP_LOGI(tag, fmt, ##__VA_ARGS__); \
-        }                                      \
-    } while (0)
-
-} // namespace
+#include "logger.hpp"
 
 // https://cdn-shop.adafruit.com/datasheets/SSD1306.pdf
 namespace ssd1306
@@ -33,7 +17,7 @@ namespace ssd1306
         i2cHandler_ = i2cHandler;
         if (!i2cHandler_)
         {
-            ESP_LOGE(TAG, "i2cHandler has not been passed!");
+            log_.e("i2cHandler has not been passed!");
             return;
         }
         i2c_device_config_t devConfig = {};
@@ -45,14 +29,14 @@ namespace ssd1306
         ret = i2c_master_bus_add_device(i2cHandler_->getMasterBus(), &devConfig, &devHandle_);
         if (ret != ESP_OK)
         {
-            ESP_LOGE(TAG, "Initialization has failed!");
+            log_.e("Initialization has failed!");
             return;
         }
 
         mutex_ = xSemaphoreCreateMutex();
         if (mutex_ == nullptr)
         {
-            ESP_LOGE(TAG, "Mutex has not been created!");
+            log_.e("Mutex has not been created!");
             return;
         }
 
@@ -121,17 +105,17 @@ namespace ssd1306
         updateVirtualScreen(getSymbolRect(Symbol::COLON, Size::SMALL), 109, 2);
     }
 
-    void SSD1306Handler::sendCommand(std::initializer_list<uint8_t> bytes)
+    esp_err_t SSD1306Handler::sendCommand(std::initializer_list<uint8_t> bytes)
     {
         if (!devHandle_)
         {
-            ESP_LOGE(TAG, "The sdd1306 device has not been initialized!");
-            return;
+            log_.e("The sdd1306 device has not been initialized!");
+            return ESP_FAIL;
         }
         if (bytes.size() < 1)
         {
-            ESP_LOGE(TAG, "Size must be > 0");
-            return;
+            log_.e("Size must be > 0");
+            return ESP_FAIL;
         }
 
         uint8_t cmd[bytes.size() + 1] = {
@@ -142,13 +126,18 @@ namespace ssd1306
         ret = i2cHandler_->transmit(devHandle_, cmd, sizeof(cmd), TIMEOUT);
         if (ret != ESP_OK)
         {
-            ESP_LOGE(TAG, "Command transmit has been failed!");
+            log_.e("Command transmit has been failed!");
+            for (size_t i = 0; i < sizeof(cmd); ++i)
+            {
+                log_.e("cmd[%d]: 0b" BYTE_TO_BINARY_PATTERN, i, BYTE_TO_BINARY(cmd[i]));
+            }
         }
+        return ret;
     }
 
     ValueHandle SSD1306Handler::createValueField(ValueFieldConfig &config)
     {
-        debugLog(TAG, "== createUpdatableValueRect() ==");
+        log_.i("== createUpdatableValueRect() ==");
         for (uint8_t i = 0; i < MAX_VALUE_FIELDS; ++i)
         {
             if (!slots_[i].active)
@@ -158,29 +147,29 @@ namespace ssd1306
                 return i;
             }
         }
-        ESP_LOGE(TAG, "No available slots for value fields!");
+        log_.e("No available slots for value fields!");
         return NOT_SET;
     }
 
     void SSD1306Handler::updateValueField(ValueHandle handle, int32_t intPart, uint16_t fracPart)
     {
-        debugLog(TAG, "== updateValueField() ==");
+        log_.i("== updateValueField() ==");
         if (handle >= MAX_VALUE_FIELDS)
         {
-            ESP_LOGE(TAG, "Invalid handle: %d", handle);
+            log_.e("Invalid handle: %d", handle);
             return;
         }
 
         ValueFieldSlot &slot = slots_[handle];
         if (!slot.active)
         {
-            ESP_LOGE(TAG, "Slot %d is not active!", handle);
+            log_.e("Slot %d is not active!", handle);
             return;
         }
 
         if (slot.lastIntPart == intPart && slot.lastFracPart == fracPart && slot.hasValue)
         {
-            debugLog(TAG, "No change in value for slot %d", handle);
+            log_.i("No change in value for slot %d", handle);
             return;
         }
 
@@ -194,10 +183,10 @@ namespace ssd1306
     void SSD1306Handler::applyValueFieldToVirtualScreen(ValueFieldSlot &slot)
     {
         using namespace symbols;
-        debugLog(TAG, "== applyValueFieldToVirtualScreen() ==");
+        log_.i("== applyValueFieldToVirtualScreen() ==");
         if (!slot.active || !slot.hasValue)
         {
-            ESP_LOGE(TAG, "Slot is not active or has no value!");
+            log_.e("Slot is not active or has no value!");
             return;
         }
         slot.rectCount = 0;
@@ -331,7 +320,7 @@ namespace ssd1306
 
     void SSD1306Handler::updateVirtualScreen(symbols::Rect rect, uint8_t startX, uint8_t startY)
     {
-        debugLog(TAG, "== updateVirtualScreen() ==");
+        log_.i("== updateVirtualScreen() ==");
         if (rect.data == nullptr || rect.width == 0 || rect.height == 0)
         {
             return;
@@ -343,11 +332,11 @@ namespace ssd1306
         const uint8_t startPageShift = startY % 8;
         const uint8_t endPageShift = (startY + rect.height) % 8;
 
-        debugLog(TAG, "startPage: %d", startPage);
-        debugLog(TAG, "endPage: %d", endPage);
-        debugLog(TAG, "endX: %d", endX);
-        debugLog(TAG, "startPageShift: %d", startPageShift);
-        debugLog(TAG, "endPageShift: %d", endPageShift);
+        log_.i("startPage: %d", startPage);
+        log_.i("endPage: %d", endPage);
+        log_.i("endX: %d", endX);
+        log_.i("startPageShift: %d", startPageShift);
+        log_.i("endPageShift: %d", endPageShift);
 
         const int32_t startYSigned = static_cast<int32_t>(startY);
         const int32_t rectHeightSigned = static_cast<int32_t>(rect.height);
@@ -408,26 +397,29 @@ namespace ssd1306
 
     void SSD1306Handler::clearScreen()
     {
-        debugLog(TAG, "== clearScreen() ==");
-        sendCommand({0x20, 0x00});
-        sendCommand({0x21, 0, 127});
-        sendCommand({
-            0x22,
-            0,
-            7,
-        });
+        log_.i("== clearScreen() ==");
+        if (sendCommand({0x20, 0x00}) != ESP_OK ||
+            sendCommand({0x21, 0, 127}) != ESP_OK ||
+            sendCommand({
+                0x22,
+                0,
+                7,
+            }) != ESP_OK)
+        {
+            return;
+        }
         uint8_t cmd[1025] = {0x40};
         esp_err_t ret;
         ret = i2cHandler_->transmit(devHandle_, cmd, sizeof(cmd), TIMEOUT);
         if (ret != ESP_OK)
         {
-            ESP_LOGE(TAG, "Clear screen transmit has been failed!");
+            log_.e("Clear screen transmit has been failed!");
         }
     }
 
     void SSD1306Handler::compareChanges()
     {
-        debugLog(TAG, "== compareChanges() ==");
+        log_.i("== compareChanges() ==");
         isDirty_ = false;
         firstDirtyPage_ = NOT_SET;
         lastDirtyPage_ = NOT_SET;
@@ -461,16 +453,16 @@ namespace ssd1306
                 }
             }
         }
-        debugLog(TAG, "isDirty_: %s", isDirty_ ? "true" : "false");
-        debugLog(TAG, "First dirty page: %d", firstDirtyPage_);
-        debugLog(TAG, "Last dirty page: %d", lastDirtyPage_);
-        debugLog(TAG, "First dirty column: %d", firstDirtyCol_);
-        debugLog(TAG, "Last dirty column: %d", lastDirtyCol_);
+        log_.i("isDirty_: %s", isDirty_ ? "true" : "false");
+        log_.i("First dirty page: %d", firstDirtyPage_);
+        log_.i("Last dirty page: %d", lastDirtyPage_);
+        log_.i("First dirty column: %d", firstDirtyCol_);
+        log_.i("Last dirty column: %d", lastDirtyCol_);
     }
 
     void SSD1306Handler::generateRangesToUpdate(EditRange *ranges, uint8_t *count)
     {
-        debugLog(TAG, "== generateRangesToUpdate() ==");
+        log_.i("== generateRangesToUpdate() ==");
         if (ranges == nullptr || count == nullptr)
         {
             return;
@@ -537,7 +529,7 @@ namespace ssd1306
                 break;
             }
         }
-        debugLog(TAG, "hitCombineLimit: %s", hitCombineLimit ? "true" : "false");
+        log_.i("hitCombineLimit: %s", hitCombineLimit ? "true" : "false");
 
         if (hitCombineLimit)
         {
@@ -561,10 +553,10 @@ namespace ssd1306
             return;
         }
 
-        debugLog(TAG, "Ranges to update: %d", *count);
+        log_.i("Ranges to update: %d", *count);
         for (uint8_t i = 0; i < *count; ++i)
         {
-            debugLog(TAG, "Range %d: Page %d-%d, Column %d-%d", i, ranges[i].startPage, ranges[i].endPage, ranges[i].startCol, ranges[i].endCol);
+            log_.i("Range %d: Page %d-%d, Column %d-%d", i, ranges[i].startPage, ranges[i].endPage, ranges[i].startCol, ranges[i].endCol);
             const size_t rowBytes = ranges[i].endCol - ranges[i].startCol + 1;
             const size_t startOffset = rangeDataOffset_;
             size_t offset = startOffset;
@@ -582,7 +574,7 @@ namespace ssd1306
 
     void SSD1306Handler::sendUpdates()
     {
-        debugLog(TAG, "== sendUpdates() ==");
+        log_.i("== sendUpdates() ==");
         uint64_t startTime = esp_timer_get_time();
         mutex::MutexGuard lock(mutex_);
         if (lock.isLocked())
@@ -598,26 +590,35 @@ namespace ssd1306
             generateRangesToUpdate(editRanges, &rangeCount);
             for (uint8_t i = 0; i < rangeCount; ++i)
             {
-                debugLog(TAG, "Sending update for range %d", i);
+                log_.i("Sending update for range %d", i);
                 uint16_t buffSize = (editRanges[i].endCol - editRanges[i].startCol + 1) * (editRanges[i].endPage - editRanges[i].startPage + 1);
-                sendCommand({0x20, 0x00});
-                sendCommand({0x21, editRanges[i].startCol, editRanges[i].endCol});
-                sendCommand({
-                    0x22,
-                    editRanges[i].startPage,
-                    editRanges[i].endPage,
-                });
+                if (sendCommand({0x20, 0x00}) != ESP_OK)
+                {
+                    return;
+                }
+                if (sendCommand({0x21, editRanges[i].startCol, editRanges[i].endCol}) != ESP_OK)
+                {
+                    return;
+                }
+                if (sendCommand({
+                        0x22,
+                        editRanges[i].startPage,
+                        editRanges[i].endPage,
+                    }) != ESP_OK)
+                {
+                    return;
+                }
                 uint8_t cmd[buffSize + 1] = {
                     0x40, // Graphic data
                 };
                 memcpy(&cmd[1], editRanges[i].data, buffSize);
-                debugLog(TAG, "New buffer size: %d", buffSize);
+                log_.i("New buffer size: %d", buffSize);
                 esp_err_t ret;
-                debugLog(TAG, "Transmitting data...");
+                log_.i("Transmitting data...");
                 ret = i2cHandler_->transmit(devHandle_, cmd, sizeof(cmd), TIMEOUT);
                 if (ret != ESP_OK)
                 {
-                    ESP_LOGE(TAG, "Graphic data transmit has been failed!");
+                    log_.e("Graphic data transmit has been failed!");
                 }
                 else
                 {
@@ -628,11 +629,11 @@ namespace ssd1306
                             screenBuf_[page][col] = virtualBuf_[page][col];
                         }
                     }
-                    debugLog(TAG, "Done");
+                    log_.i("Done");
                 }
             }
         }
         uint64_t endTime = esp_timer_get_time();
-        debugLog(TAG, "Total update time: %llu ms", (endTime - startTime) / 1000);
+        log_.i("Total update time: %llu ms", (endTime - startTime) / 1000);
     }
 }
