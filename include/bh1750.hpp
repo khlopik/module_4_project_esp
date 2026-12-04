@@ -1,7 +1,8 @@
 #pragma once
 
-#include "driver/i2c_master.h"
 #include "freertos/FreeRTOS.h"
+#include "i2c.hpp"
+#include "logger.hpp"
 
 namespace bh1750
 {
@@ -21,7 +22,7 @@ namespace bh1750
     class BH1750Handler
     {
     public:
-        void init(i2c_master_bus_handle_t masterBus);
+        void init(i2c::I2CHandler *i2cHandler);
         void sendCommand(uint8_t cmd);
         void startContinuousMeasurement();
         static void updateValueTask(void *pvParams);
@@ -32,7 +33,9 @@ namespace bh1750
     private:
         static constexpr int TIMEOUT = pdMS_TO_TICKS(500);
 
+        i2c::I2CHandler *i2cHandler_ = nullptr;
         i2c_master_dev_handle_t devHandle_ = nullptr;
         uint32_t value_ = 0;
+        logger::Logger log_{"BH1750", logger::LogLevel::ERRORS};
     };
 }

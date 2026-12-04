@@ -6,7 +6,6 @@
 #include "esp_log.h"
 #include "config.hpp"
 #include "i2c.hpp"
-#include "lcd.hpp"
 #include "ssd1306.hpp"
 #include "meteo.hpp"
 #include "bh1750.hpp"
@@ -23,7 +22,6 @@ namespace
 
     button::ButtonHandler buttonHandler;
     led::LedHandler ledHandle;
-    lcd::LcdHandler lcdHandle;
     uart::UartHandler uartHandler;
     meteo::MeteoConfig meteoHandlerConfig = {
         .tempDecimalPlaces = 1,
@@ -60,36 +58,36 @@ namespace
     void onSTMCommand(uart::RxCommand cmd)
     {
         log_.i("== onSTMCommand ==");
-        lcd::Color colorToUpdate = lcd::Color::Unknown;
+        // lcd::Color colorToUpdate = lcd::Color::Unknown;
 
-        switch (cmd.type)
-        {
-        case uart::CommandType::OFF:
-            ledHandle.turnOff();
-            break;
-        case uart::CommandType::ON:
-            ledHandle.turnOn();
-            break;
-        case uart::CommandType::R:
-            ledHandle.setColor(led::Color::Red, cmd.value);
-            colorToUpdate = lcd::Color::Red;
-            break;
-        case uart::CommandType::G:
-            ledHandle.setColor(led::Color::Green, cmd.value);
-            colorToUpdate = lcd::Color::Green;
-            break;
-        case uart::CommandType::B:
-            ledHandle.setColor(led::Color::Blue, cmd.value);
-            colorToUpdate = lcd::Color::Blue;
-            break;
-        default:
-            break;
-        }
+        // switch (cmd.type)
+        // {
+        // case uart::CommandType::OFF:
+        //     ledHandle.turnOff();
+        //     break;
+        // case uart::CommandType::ON:
+        //     ledHandle.turnOn();
+        //     break;
+        // case uart::CommandType::R:
+        //     ledHandle.setColor(led::Color::Red, cmd.value);
+        //     colorToUpdate = lcd::Color::Red;
+        //     break;
+        // case uart::CommandType::G:
+        //     ledHandle.setColor(led::Color::Green, cmd.value);
+        //     colorToUpdate = lcd::Color::Green;
+        //     break;
+        // case uart::CommandType::B:
+        //     ledHandle.setColor(led::Color::Blue, cmd.value);
+        //     colorToUpdate = lcd::Color::Blue;
+        //     break;
+        // default:
+        //     break;
+        // }
 
-        if (colorToUpdate != lcd::Color::Unknown)
-        {
-            lcdHandle.updateBarData(colorToUpdate, convertRGBValueToBarHeight(cmd.value), cmd.value);
-        }
+        // if (colorToUpdate != lcd::Color::Unknown)
+        // {
+        //     lcdHandle.updateBarData(colorToUpdate, convertRGBValueToBarHeight(cmd.value), cmd.value);
+        // }
     }
 
     void onButtonPress(void *arg, void *data)
@@ -326,9 +324,11 @@ void setup()
 {
     ledHandle.init();
     i2cHandler.init();
+
     buttonHandler.init(buttonConfig::pin, buttonConfig::shortPressTimeMs, buttonConfig::activeLevel);
     buttonHandler.setOnPressCallback(&onButtonPress);
     buttonHandler.setOnReleaseCallback(&OnButtonRelease);
+
     uartHandler.init(uartConfig::rxPin, uartConfig::txPin);
     vTaskDelay(pdMS_TO_TICKS(3000));
     log_.i("== SETUP() ==");
@@ -344,14 +344,13 @@ void setup()
 
     meteoHandler.init(&i2cHandler, meteoHandlerConfig);
 
-    bh1750Handler.init(i2cHandler.getMasterBus());
+    bh1750Handler.init(&i2cHandler);
     rtcHandler.init(&i2cHandler);
 
     consoleHandler.init();
     consoleHandler.setCallbackOnCommand(&onUserCommand);
     consoleHandler.setCallbackOnInput(&onUserInput);
 
-    // vTaskDelay(pdMS_TO_TICKS(3000));
     rtcHandler.update();
 
     if (xTaskCreate(&updateMeteo, "UpdateMeteo", 2048, NULL, 2, NULL) != pdPASS)
