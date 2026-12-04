@@ -15,20 +15,11 @@
 #include <time.h>
 #include <sys/time.h>
 #include "console.hpp"
+#include "logger.hpp"
 
 namespace
 {
-    const char *TAG = "MAIN";
-    const bool enableDebugLogs = false;
-
-#define debugLog(fmt, ...)                     \
-    do                                         \
-    {                                          \
-        if (enableDebugLogs)                   \
-        {                                      \
-            ESP_LOGI(TAG, fmt, ##__VA_ARGS__); \
-        }                                      \
-    } while (0)
+    inline logger::Logger log_{"SSD1306", logger::LogLevel::ERRORS};
 
     button::ButtonHandler buttonHandler;
     led::LedHandler ledHandle;
@@ -68,7 +59,7 @@ namespace
 
     void onSTMCommand(uart::RxCommand cmd)
     {
-        debugLog("== onSTMCommand ==");
+        log_.i("== onSTMCommand ==");
         lcd::Color colorToUpdate = lcd::Color::Unknown;
 
         switch (cmd.type)
@@ -111,27 +102,6 @@ namespace
         uartHandler.sendCommandToQueue(uart::TxCommand::ButtonRelease);
     }
 
-    void onTemperatureUpdate(uint16_t intPart, uint16_t fracPart)
-    {
-        debugLog("Temperature update: %d.%d", intPart, fracPart);
-        ssd1306Handler.updateValueField(screenHandles.temp, intPart, fracPart);
-        ssd1306Handler.sendUpdates();
-    }
-
-    void onHumidityUpdate(uint16_t intPart, uint16_t fracPart)
-    {
-        debugLog("Humidity update: %d.%d", intPart, fracPart);
-        ssd1306Handler.updateValueField(screenHandles.humid, intPart, fracPart);
-        ssd1306Handler.sendUpdates();
-    }
-
-    void onPressureUpdate(uint16_t intPart, uint16_t fracPart)
-    {
-        debugLog("Pressure update: %d.%d", intPart, fracPart);
-        ssd1306Handler.updateValueField(screenHandles.pres, intPart, fracPart);
-        ssd1306Handler.sendUpdates();
-    }
-
     void updateMeteo(void *pvParams)
     {
         constexpr int32_t NOT_SET = 0xFFFF;
@@ -147,8 +117,8 @@ namespace
                 lastTemp = temp;
                 int32_t intPart = temp / 10;
                 uint16_t fracPart = temp % 10;
-                ESP_LOGI(TAG, "temp int part: %d", intPart);
-                ESP_LOGI(TAG, "temp frac part: %d", fracPart);
+                log_.i("temp int part: %d", intPart);
+                log_.i("temp frac part: %d", fracPart);
                 ssd1306Handler.updateValueField(screenHandles.temp, intPart, fracPart);
             }
 
@@ -158,8 +128,8 @@ namespace
                 lastHum = hum;
                 int32_t intPart = hum / 10;
                 uint16_t fracPart = hum % 10;
-                ESP_LOGI(TAG, "hum int part: %d", intPart);
-                ESP_LOGI(TAG, "hum frac part: %d", fracPart);
+                log_.i("hum int part: %d", intPart);
+                log_.i("hum frac part: %d", fracPart);
                 ssd1306Handler.updateValueField(screenHandles.humid, intPart, fracPart);
             }
 
@@ -167,7 +137,7 @@ namespace
             if (pres != lastPres)
             {
                 lastPres = pres;
-                ESP_LOGI(TAG, "pres int part: %d", pres);
+                log_.i("pres int part: %d", pres);
                 ssd1306Handler.updateValueField(screenHandles.pres, pres, 0);
             }
             ssd1306Handler.sendUpdates();
@@ -231,13 +201,6 @@ namespace
                 currentValue.seconds = static_cast<uint8_t>(timeInfo.tm_sec);
                 ssd1306Handler.updateValueField(screenHandles.seconds, currentValue.seconds, 0);
             }
-            // char date[11];
-            // strftime(date, sizeof(date), "%Y-%m-%d", &timeInfo);
-            // char time[11];
-            // strftime(time, sizeof(time), "%H-%M-%S", &timeInfo);
-            // snprintf(date, sizeof(date), "%d-%d-%d", timeInfo.tm_year, timeInfo.tm_mon + 1, timeInfo.tm_mday);
-            // debugLog(TAG, "Date/Time: %s, %s", date, time);
-            // lcdHandle.updateDateTimeItem(date, time);
             isFirstRun = true;
             ssd1306Handler.sendUpdates();
             vTaskDelay(pdMS_TO_TICKS(1000));
@@ -306,7 +269,7 @@ namespace
             uint32_t lightValue = bh1750Handler.getValue();
             if (lightValue != lastLightValue)
             {
-                debugLog("Light value update: %u", lightValue);
+                log_.i("Light value update: %u", lightValue);
                 ssd1306Handler.updateValueField(screenHandles.light, lightValue, 0);
                 ssd1306Handler.sendUpdates();
 
@@ -321,10 +284,10 @@ namespace
         switch (cmd)
         {
         case console::Command::HELP:
-            ESP_LOGI(TAG, "Here is some help!");
+            log_.i("Here is some help!");
             break;
         case console::Command::SET_DATETIME:
-            ESP_LOGI(TAG, "Enter new date and time in the following format: YYYY-MM-DD HH:mm:ss");
+            log_.i("Enter new date and time in the following format: YYYY-MM-DD HH:mm:ss");
             consoleHandler.setInputMode(console::InputMode::INPUT);
             break;
         default:
@@ -333,7 +296,7 @@ namespace
     }
     void onUserInput(const char *line)
     {
-        ESP_LOGI(TAG, "User line is %s", line);
+        log_.i("User line is %s", line);
         int y, mo, d, h, mi, s;
         if (sscanf(line, "%d-%d-%d %d:%d:%d", &y, &mo, &d, &h, &mi, &s) == 6 &&
             mo >= 1 && mo <= 12 && d >= 1 && d <= 31 && h < 24 && mi < 60 && s < 60 && y >= 2000 && y <= 2099)
@@ -354,7 +317,7 @@ namespace
         }
         else
         {
-            ESP_LOGE(TAG, "Invalid format for the date/time: YYYY-MM-DD HH:mm:ss");
+            ESP_LOGE("CMD", "Invalid format for the date/time: YYYY-MM-DD HH:mm:ss");
         }
     }
 } // namespace
@@ -368,7 +331,7 @@ void setup()
     buttonHandler.setOnReleaseCallback(&OnButtonRelease);
     uartHandler.init(uartConfig::rxPin, uartConfig::txPin);
     vTaskDelay(pdMS_TO_TICKS(3000));
-    debugLog("== SETUP() ==");
+    log_.i("== SETUP() ==");
     uartHandler.setCallback(&onSTMCommand);
     i2cHandler.scan();
 
@@ -380,9 +343,6 @@ void setup()
     initScreenValues();
 
     meteoHandler.init(&i2cHandler, meteoHandlerConfig);
-    meteoHandler.setCallbackOnTemperatureUpdate(&onTemperatureUpdate);
-    meteoHandler.setCallbackOnHumidityUpdate(&onHumidityUpdate);
-    meteoHandler.setCallbackOnPressureUpdate(&onPressureUpdate);
 
     bh1750Handler.init(i2cHandler.getMasterBus());
     rtcHandler.init(&i2cHandler);

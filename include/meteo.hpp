@@ -1,20 +1,12 @@
 #pragma once
 
-#include "bme280.h"
 #include "config.hpp"
 #include "driver/i2c_master.h"
 #include "i2c.hpp"
 #include "logger.hpp"
 
-namespace
-{
-    // constexpr uint8_t MAX_VALUE_CHARS = 11;
-}
-
 namespace meteo
 {
-    // typedef std::array<char, MAX_VALUE_CHARS> string_value_t;
-
     enum class Format
     {
         Integer,
@@ -109,24 +101,16 @@ namespace meteo
         int32_t getTempScaled();
         uint32_t getHumScaled();
         uint32_t getPresScaled();
-        string_value_t getTemperatureString() const;
-        string_value_t getHumidityString() const;
-        string_value_t getPressureString() const;
-        void setCallbackOnTemperatureUpdate(EventCallback cb);
-        void setCallbackOnHumidityUpdate(EventCallback cb);
-        void setCallbackOnPressureUpdate(EventCallback cb);
 
     private:
         static constexpr uint8_t CALIB_DATA_BLOCK1_COUNT = 26;
         static constexpr uint8_t CALIB_DATA_BLOCK2_COUNT = 7;
-        // static constexpr uint8_t MAX_VALUE_CHARS = 7;
         i2c::I2CHandler *i2cHandler_ = nullptr;
         i2c_master_dev_handle_t devHandle_;
 
         CalibData calibData_ = {};
         BME280_S32_t t_fine_;
 
-        bme280_handle_t bme280_ = nullptr;
         int32_t tempScaled_ = 0;
         uint8_t tempDecimalPlaces_ = 0;
         int32_t humidScaled_ = 0;
@@ -134,14 +118,7 @@ namespace meteo
         int32_t pressureScaled_ = 0;
         uint8_t pressureDecimalPlaces_ = 0;
         static void updateTask(void *pvParams);
-        void updateTemperature();
-        void updateHumidity();
-        void updatePressure();
         void updateLoop();
-        string_value_t convertValueToString(int32_t value, Format format, Unit unit) const;
-        EventCallback onTempUpdateCb_ = nullptr;
-        EventCallback onHumidUpdateCb_ = nullptr;
-        EventCallback onPressUpdateCb_ = nullptr;
         logger::Logger log_{"METEO", logger::LogLevel::ERRORS};
     };
 }

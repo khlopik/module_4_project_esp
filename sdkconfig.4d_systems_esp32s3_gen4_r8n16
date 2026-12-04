@@ -3846,32 +3846,14 @@ CONFIG_CU_DIAGNOSTICS_COLOR_ALWAYS=y
 # CONFIG_CU_GCC_LTO_ENABLE is not set
 # default:
 # CONFIG_CU_GCC_STRING_1BYTE_ALIGN is not set
+# default:
+# CONFIG_CU_OTA_PAD_HTTPS is not set
 # end of CMake Utilities
 
 #
 # ESP LVGL PORT
 #
 # end of ESP LVGL PORT
-
-#
-# Bus Options
-#
-
-#
-# I2C Bus Options
-#
-# default:
-CONFIG_I2C_BUS_DYNAMIC_CONFIG=y
-# default:
-CONFIG_I2C_MS_TO_WAIT=200
-# default:
-# CONFIG_I2C_BUS_BACKWARD_CONFIG is not set
-# default:
-# CONFIG_I2C_BUS_SUPPORT_SOFTWARE is not set
-# default:
-# CONFIG_I2C_BUS_REMOVE_NULL_MEM_ADDR is not set
-# end of I2C Bus Options
-# end of Bus Options
 
 #
 # LVGL

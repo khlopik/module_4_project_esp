@@ -2,4 +2,3 @@ dependencies:
   espressif/button: "*"
   espressif/led_strip: "^3.0.1~1"
   espressif/esp_lvgl_port: "*"
-  espressif/bme280: "^0.1.1"
