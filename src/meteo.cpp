@@ -37,7 +37,7 @@ namespace meteo
 
         uint8_t sendData[2] = {reg::CHIP_ID};
         uint8_t receiveData[1];
-        ret = i2cHandler_->transmitReceive(devHandle_, sendData, 1, receiveData, 1);
+        ret = i2cHandler_->transmitReceive(devHandle_, sendData, 1, receiveData, 1, TIMEOUT);
         if (ret != ESP_OK)
         {
             log_.e("Some error occurred: %s", esp_err_to_name(ret));
@@ -46,7 +46,7 @@ namespace meteo
         log_.i("ChipID: 0b" BYTE_TO_BINARY_PATTERN, BYTE_TO_BINARY(receiveData[0]));
 
         sendData[0] = reg::STATUS;
-        ret = i2cHandler_->transmitReceive(devHandle_, sendData, 1, receiveData, 1);
+        ret = i2cHandler_->transmitReceive(devHandle_, sendData, 1, receiveData, 1, TIMEOUT);
         if (ret != ESP_OK)
         {
             log_.e("Some error occurred!");
@@ -57,7 +57,7 @@ namespace meteo
         log_.i("Is Calibration copied: %s", isCalReady ? "TRUE" : "FALSE");
         sendData[0] = reg::CAL_DATA_BLOCK1;
         uint8_t calibDataBlock1[26];
-        ret = i2cHandler_->transmitReceive(devHandle_, sendData, 1, calibDataBlock1, 26);
+        ret = i2cHandler_->transmitReceive(devHandle_, sendData, 1, calibDataBlock1, 26, TIMEOUT);
         if (ret != ESP_OK)
         {
             log_.e("Some error occurred!");
@@ -65,7 +65,7 @@ namespace meteo
         }
         sendData[0] = reg::CAL_DATA_BLOCK2;
         uint8_t calibDataBlock2[7];
-        ret = i2cHandler_->transmitReceive(devHandle_, sendData, 1, calibDataBlock2, 7);
+        ret = i2cHandler_->transmitReceive(devHandle_, sendData, 1, calibDataBlock2, 7, TIMEOUT);
         if (ret != ESP_OK)
         {
             log_.e("Some error occurred!");
@@ -73,14 +73,14 @@ namespace meteo
         }
         sendData[0] = reg::CONFIG;
         sendData[1] = 0x80;
-        ret = i2cHandler_->transmit(devHandle_, sendData, 2);
+        ret = i2cHandler_->transmit(devHandle_, sendData, 2, TIMEOUT);
         if (ret != ESP_OK)
         {
             log_.e("Some error occurred!");
             return;
         }
         log_.i("CONFIG Saved");
-        ret = i2cHandler_->transmitReceive(devHandle_, sendData, 1, receiveData, 1);
+        ret = i2cHandler_->transmitReceive(devHandle_, sendData, 1, receiveData, 1, TIMEOUT);
         if (ret != ESP_OK)
         {
             log_.e("Some error occurred!");
@@ -89,14 +89,14 @@ namespace meteo
         log_.i("CONFIG: 0b" BYTE_TO_BINARY_PATTERN, BYTE_TO_BINARY(receiveData[0]));
         sendData[0] = reg::CTRL_HUM;
         sendData[1] = 0x01;
-        ret = i2cHandler_->transmit(devHandle_, sendData, 2);
+        ret = i2cHandler_->transmit(devHandle_, sendData, 2, TIMEOUT);
         if (ret != ESP_OK)
         {
             log_.e("Some error occurred!");
             return;
         }
         log_.i("CTRL_HUM Saved");
-        ret = i2cHandler_->transmitReceive(devHandle_, sendData, 1, receiveData, 1);
+        ret = i2cHandler_->transmitReceive(devHandle_, sendData, 1, receiveData, 1, TIMEOUT);
         if (ret != ESP_OK)
         {
             log_.e("Some error occurred!");
@@ -106,14 +106,14 @@ namespace meteo
 
         sendData[0] = reg::CTRL_MEAS;
         sendData[1] = 0x27;
-        ret = i2cHandler_->transmit(devHandle_, sendData, 2);
+        ret = i2cHandler_->transmit(devHandle_, sendData, 2, TIMEOUT);
         if (ret != ESP_OK)
         {
             log_.e("Some error occurred!");
             return;
         }
         log_.i("CTRL_MEAS Saved");
-        ret = i2cHandler_->transmitReceive(devHandle_, sendData, 1, receiveData, 1);
+        ret = i2cHandler_->transmitReceive(devHandle_, sendData, 1, receiveData, 1, TIMEOUT);
         if (ret != ESP_OK)
         {
             log_.e("Some error occurred!");
@@ -178,7 +178,7 @@ namespace meteo
     {
         uint8_t sendData[1] = {reg::RAW_DATA};
         uint8_t receiveData[8];
-        esp_err_t ret = i2cHandler_->transmitReceive(devHandle_, sendData, 1, receiveData, 8);
+        esp_err_t ret = i2cHandler_->transmitReceive(devHandle_, sendData, 1, receiveData, 8, TIMEOUT);
         if (ret != ESP_OK)
         {
             log_.e("Some error occurred!");

@@ -31,7 +31,8 @@ namespace bh1750
 
 
     private:
-        static constexpr int TIMEOUT = pdMS_TO_TICKS(500);
+        // Таймаут I2C-операцій у мілісекундах (як очікує драйвер i2c_master).
+        static constexpr int TIMEOUT = 500;
 
         i2c::I2CHandler *i2cHandler_ = nullptr;
         i2c_master_dev_handle_t devHandle_ = nullptr;

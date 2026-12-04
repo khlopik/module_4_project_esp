@@ -41,13 +41,13 @@ namespace rtc
     void RTCHandler::resetAndRun()
     {
         uint8_t data[2] = {secondsAddr_, 0x00};
-        i2cHandler_->transmit(devHandle_, data, 2);
+        i2cHandler_->transmit(devHandle_, data, 2, TIMEOUT);
     }
 
     void RTCHandler::update()
     {
         uint8_t read_buf[7] = {};
-        esp_err_t ret = i2cHandler_->transmitReceive(devHandle_, &secondsAddr_, 1, read_buf, sizeof(read_buf));
+        esp_err_t ret = i2cHandler_->transmitReceive(devHandle_, &secondsAddr_, 1, read_buf, sizeof(read_buf), TIMEOUT);
         if (ret != ESP_OK)
         {
             ESP_LOGE(TAG, "Error while trying to update time: %d", ret);
@@ -77,7 +77,7 @@ namespace rtc
 
     void RTCHandler::setTime(uint8_t *data)
     {
-        i2cHandler_->transmit(devHandle_, data, 8);
+        i2cHandler_->transmit(devHandle_, data, 8, TIMEOUT);
     }
 
     void RTCHandler::printTime()

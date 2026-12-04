@@ -6,6 +6,27 @@
 
 namespace i2c
 {
+    namespace
+    {
+        // Переводить таймаут у мілісекундах у кількість тіків для очікування мьютекса.
+        // timeout == -1 означає "чекати безстроково", як і в драйвері.
+        TickType_t msToTicks(int timeoutMs)
+        {
+            if (timeoutMs < 0)
+            {
+                return portMAX_DELAY;
+            }
+            if (timeoutMs == 0)
+            {
+                return 0;
+            }
+            // При CONFIG_FREERTOS_HZ=100 pdMS_TO_TICKS() округлює вниз до цілих тіків,
+            // тому таймаут менший за один тік став би "не чекати взагалі".
+            const TickType_t ticks = pdMS_TO_TICKS(timeoutMs);
+            return (ticks == 0) ? 1 : ticks;
+        }
+    } // namespace
+
     void I2CHandler::init()
     {
         log_.i("Initialize I2C bus");
@@ -55,7 +76,7 @@ namespace i2c
             log_.e("Size must be > 0!");
             return ESP_FAIL;
         }
-        mutex::MutexGuard lock(mutex_);
+        mutex::MutexGuard lock(mutex_, msToTicks(timeout));
         if (lock.isLocked())
         {
             esp_err_t ret;
@@ -98,7 +119,7 @@ namespace i2c
             log_.e("Receive size must be > 0!");
             return ESP_FAIL;
         }
-        mutex::MutexGuard lock(mutex_);
+        mutex::MutexGuard lock(mutex_, msToTicks(timeout));
         if (lock.isLocked())
         {
             esp_err_t ret;
@@ -136,7 +157,7 @@ namespace i2c
             log_.e("Size must be > 0!");
             return ESP_FAIL;
         }
-        mutex::MutexGuard lock(mutex_);
+        mutex::MutexGuard lock(mutex_, msToTicks(timeout));
         if (lock.isLocked())
         {
             esp_err_t ret;

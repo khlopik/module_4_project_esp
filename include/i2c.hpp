@@ -18,6 +18,12 @@ namespace i2c
 
     private:
         i2c_master_bus_handle_t masterBus_;
+
+        // Драйвер i2c_master вже серіалізує транзакції на шині своїм власним
+        // семафором bus_lock_mux (див. s_i2c_synchronous_transaction в i2c_master.c),
+        // тому цей мьютекс дублює вбудований захист.
+        // Залишено для навчальних цілей: він дає явний контроль над таймаутом
+        // очікування та зручні логи перевірок у єдиному місці.
         SemaphoreHandle_t mutex_ = nullptr;
         logger::Logger log_{"I2C", logger::LogLevel::ERRORS};
     };

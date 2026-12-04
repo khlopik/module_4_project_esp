@@ -28,6 +28,9 @@ namespace rtc
         void printTime();
 
     private:
+        // Таймаут I2C-операцій у мілісекундах (як очікує драйвер i2c_master).
+        static constexpr int TIMEOUT = 500;
+
         i2c::I2CHandler *i2cHandler_ = nullptr;
         i2c_master_dev_handle_t devHandle_;
         uint8_t secondsAddr_ = 0x00;
