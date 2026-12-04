@@ -45,6 +45,23 @@ namespace ssd1306
     {
         RIGHT,
         LEFT,
+        CENTER,
+    };
+
+    enum class DirectionFromY
+    {
+        UP,
+        DOWN,
+    };
+
+    // Шкала відображення значення у висоту бару.
+    enum class BarScale
+    {
+        // fill = (value - min) / (max - min) * height
+        LINEAR,
+        // fill = log1p(value - min) / log1p(max - min) * height.
+        // Нуль завжди дає нульову висоту, розподіл рівномірний по десятковим порядкам.
+        LOGARITHMIC,
     };
 
     struct ValueFieldConfig
@@ -61,15 +78,44 @@ namespace ssd1306
         symbols::Size size = symbols::Size::LARGE;
     };
 
+    struct ValueBarConfig
+    {
+        uint8_t startX = 0;
+        // Нерухомий кінець бару: для UP - нижній, для DOWN - верхній.
+        uint8_t startY = 0;
+        uint8_t width = 1;
+        // Максимальний розмір бару (висота треку) в пікселях.
+        uint8_t height = 1;
+        // Поточна висота заливки бару в пікселях. Ведеться автоматично в updateValueBar().
+        // Завдяки цьому при оновленні затирається тільки те, що вже було замальовано.
+        uint8_t maxHeight = 0;
+        uint32_t minValue = 0;
+        uint32_t maxValue = 0;
+        DirectionFromY direction = DirectionFromY::UP;
+        BarScale scale = BarScale::LINEAR;
+    };
+
     using ValueHandle = uint8_t;
+
+    constexpr uint8_t MAX_VALUE_FIELD_RECTS = 8;
+    constexpr uint8_t CLEAR_CHUNK_WIDTH = 20;
+    constexpr uint8_t MAX_GAP_BYTES = 2; // gapSize / 8: 16px / 8
 
     struct ValueFieldSlot
     {
         ValueFieldConfig config{};
-        symbols::Rect rects[8]{};
+        symbols::Rect rects[MAX_VALUE_FIELD_RECTS]{};
         uint8_t rectCount = 0;
         int32_t lastIntPart = 0;
         uint16_t lastFracPart = 0;
+        bool hasValue = false;
+        bool active = false;
+    };
+
+    struct ValueBarSlot
+    {
+        ValueBarConfig config{};
+        uint32_t lastValue = 0;
         bool hasValue = false;
         bool active = false;
     };
@@ -84,8 +130,10 @@ namespace ssd1306
         // void sendCommand(uint8_t *data, uint8_t size);
         esp_err_t sendCommand(std::initializer_list<uint8_t> bytes);
         ValueHandle createValueField(ValueFieldConfig &config);
+        ValueHandle createValueBar(ValueBarConfig &config);
         void updateValueField(ValueHandle handle, int32_t intPart, uint16_t fracPart);
-        void updateVirtualScreen(symbols::Rect rect, uint8_t startX, uint8_t startY);
+        void updateValueBar(ValueHandle handle, uint32_t value);
+        void updateVirtualScreen(symbols::Rect rect, int16_t startX, uint8_t startY);
         void clearScreen();
         void sendUpdates();
 
@@ -100,6 +148,7 @@ namespace ssd1306
         static constexpr uint8_t UNCHANGED_COL_COUNT_TO_SEPARATE = 8;
 
         static constexpr uint8_t MAX_VALUE_FIELDS = 12;
+        static constexpr uint8_t MAX_VALUE_BARS = 5;
 
         static constexpr uint8_t CMD_SET_MUX_RATIO = 0xA8;
         static constexpr uint8_t CMD_DISPLAY_OFFSET = 0xD3;
@@ -132,6 +181,7 @@ namespace ssd1306
         size_t rangeDataOffset_ = 0;
 
         ValueFieldSlot slots_[MAX_VALUE_FIELDS];
+        ValueBarSlot barSlots_[MAX_VALUE_BARS];
 
         SemaphoreHandle_t mutex_ = nullptr;
 
@@ -140,6 +190,8 @@ namespace ssd1306
         void applyValueFieldToVirtualScreen(ValueFieldSlot &slot);
         void addIntPartToValueFieldSlot(ValueFieldSlot &slot, int32_t intPart);
         void addFracPartToValueFieldSlot(ValueFieldSlot &slot, int16_t fracPart);
+        uint8_t calculateBarFillHeight(const ValueBarConfig &config, uint32_t value) const;
+        void applyValueBarToVirtualScreen(ValueBarSlot &slot);
         logger::Logger log_{"SSD1306", logger::LogLevel::ERRORS};
     };
 } // sdd1306

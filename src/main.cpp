@@ -40,6 +40,7 @@ namespace
         ssd1306::ValueHandle humid;
         ssd1306::ValueHandle pres;
         ssd1306::ValueHandle light;
+        ssd1306::ValueHandle lightBar;
         ssd1306::ValueHandle day;
         ssd1306::ValueHandle month;
         ssd1306::ValueHandle year;
@@ -228,10 +229,22 @@ namespace
         valueConfig.showDecimals = false;
         screenHandles.pres = ssd1306Handler.createValueField(valueConfig);
 
-        valueConfig.startX = 82;
-        valueConfig.direction = ssd1306::DirectionFromX::RIGHT;
+        valueConfig.startX = 100;
+        valueConfig.direction = ssd1306::DirectionFromX::CENTER;
         valueConfig.size = symbols::Size::SMALL;
         screenHandles.light = ssd1306Handler.createValueField(valueConfig);
+
+        ssd1306::ValueBarConfig barConfig = {
+            .startX = 122,
+            .startY = 61,
+            .width = 2,
+            .height = 43,
+            .minValue = 0,
+            .maxValue = 100000,
+            .direction = ssd1306::DirectionFromY::UP,
+            .scale = ssd1306::BarScale::LOGARITHMIC,
+        };
+        screenHandles.lightBar = ssd1306Handler.createValueBar(barConfig);
 
         ssd1306::ValueFieldConfig dateTimeValueConfig = {
             .startX = 0,
@@ -269,6 +282,7 @@ namespace
             {
                 log_.i("Light value update: %u", lightValue);
                 ssd1306Handler.updateValueField(screenHandles.light, lightValue, 0);
+                ssd1306Handler.updateValueBar(screenHandles.lightBar, lightValue);
                 ssd1306Handler.sendUpdates();
 
                 lastLightValue = lightValue;

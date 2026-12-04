@@ -77,7 +77,7 @@ namespace ssd1306
         updateVirtualScreen(getVLineRect(vLineBuff, 1, 48), 78, 16);
         updateVirtualScreen(getVLineRect(vLineBuff, 1, 43), 120, 19);
         updateVirtualScreen(getVLineRect(vLineBuff, 1, 43), 125, 19);
-        updateVirtualScreen(getVLineRect(vLineBuff, 2, 34), 122, 28);
+        // updateVirtualScreen(getVLineRect(vLineBuff, 2, 34), 122, 28);
         uint8_t hLineBuff[10];
         for (uint8_t i = 0; i < 10; ++i)
         {
@@ -137,13 +137,32 @@ namespace ssd1306
 
     ValueHandle SSD1306Handler::createValueField(ValueFieldConfig &config)
     {
-        log_.i("== createUpdatableValueRect() ==");
+        log_.i("== createValueField() ==");
         for (uint8_t i = 0; i < MAX_VALUE_FIELDS; ++i)
         {
             if (!slots_[i].active)
             {
                 slots_[i].config = config;
                 slots_[i].active = true;
+                return i;
+            }
+        }
+        log_.e("No available slots for value fields!");
+        return NOT_SET;
+    }
+
+    ValueHandle SSD1306Handler::createValueBar(ValueBarConfig &config)
+    {
+        log_.i("== createValueBar() ==");
+        for (uint8_t i = 0; i < MAX_VALUE_BARS; ++i)
+        {
+            if (!barSlots_[i].active)
+            {
+                barSlots_[i].config = config;
+                barSlots_[i].config.maxHeight = 0;
+                barSlots_[i].lastValue = 0;
+                barSlots_[i].hasValue = false;
+                barSlots_[i].active = true;
                 return i;
             }
         }
@@ -180,6 +199,148 @@ namespace ssd1306
         applyValueFieldToVirtualScreen(slot);
     }
 
+    void SSD1306Handler::updateValueBar(ValueHandle handle, uint32_t value)
+    {
+        log_.i("== updateValueBar() ==");
+        if (handle >= MAX_VALUE_BARS)
+        {
+            log_.e("Invalid handle: %d", handle);
+            return;
+        }
+
+        ValueBarSlot &slot = barSlots_[handle];
+        if (!slot.active)
+        {
+            log_.e("Slot %d is not active!", handle);
+            return;
+        }
+
+        uint32_t clampedValue = value;
+        if (clampedValue < slot.config.minValue)
+        {
+            clampedValue = slot.config.minValue;
+        }
+        else if (clampedValue > slot.config.maxValue)
+        {
+            clampedValue = slot.config.maxValue;
+        }
+
+        if (slot.hasValue && slot.lastValue == clampedValue)
+        {
+            log_.i("No change in value for slot %d", handle);
+            return;
+        }
+
+        slot.lastValue = clampedValue;
+        slot.hasValue = true;
+
+        applyValueBarToVirtualScreen(slot);
+    }
+
+    uint8_t SSD1306Handler::calculateBarFillHeight(const ValueBarConfig &config, uint32_t value) const
+    {
+        if (config.height == 0 || config.maxValue <= config.minValue)
+        {
+            return 0;
+        }
+
+        const uint32_t clampedValue = (value < config.minValue) ? config.minValue
+                                       : (value > config.maxValue) ? config.maxValue
+                                                                  : value;
+        const uint64_t offset = static_cast<uint64_t>(clampedValue - config.minValue);
+        const uint64_t range = static_cast<uint64_t>(config.maxValue - config.minValue);
+
+        double fillHeight = 0.0;
+        if (config.scale == BarScale::LOGARITHMIC)
+        {
+            // log1p(0) == 0, тому нульове значення дає нульову висоту
+            // і крива лишається безперервною в нулі.
+            const double logRange = std::log1p(static_cast<double>(range));
+            if (logRange > 0.0)
+            {
+                fillHeight = (std::log1p(static_cast<double>(offset)) / logRange) * config.height;
+            }
+        }
+        else
+        {
+            fillHeight = (static_cast<double>(offset) / static_cast<double>(range)) * config.height;
+        }
+
+        if (fillHeight < 0.0)
+        {
+            fillHeight = 0.0;
+        }
+        if (fillHeight > config.height)
+        {
+            fillHeight = config.height;
+        }
+
+        return static_cast<uint8_t>(fillHeight);
+    }
+
+    void SSD1306Handler::applyValueBarToVirtualScreen(ValueBarSlot &slot)
+    {
+        const ValueBarConfig &config = slot.config;
+        if (config.width == 0 || config.height == 0)
+        {
+            return;
+        }
+
+        const uint8_t oldFillHeight = config.maxHeight;
+        const uint8_t newFillHeight = calculateBarFillHeight(config, slot.lastValue);
+
+        // Замальована частина: від 0 до max(oldFillHeight, newFillHeight).
+        // Все, що нижче newFillHeight - заливаємо, все що вище - затираємо.
+        uint8_t affectedHeight = oldFillHeight > newFillHeight ? oldFillHeight : newFillHeight;
+        if (affectedHeight == 0)
+        {
+            slot.config.maxHeight = newFillHeight;
+            return;
+        }
+
+        mutex::MutexGuard lock(mutex_);
+        if (!lock.isLocked())
+        {
+            return;
+        }
+
+        for (uint8_t row = 0; row < affectedHeight; ++row)
+        {
+            // row 0 - це кінець бару, до якого він прив'язаний (низ для UP, верх для DOWN).
+            const int32_t screenY = (config.direction == DirectionFromY::UP)
+                                         ? static_cast<int32_t>(config.startY) - static_cast<int32_t>(row)
+                                         : static_cast<int32_t>(config.startY) + static_cast<int32_t>(row);
+            if (screenY < 0 || screenY >= static_cast<int32_t>(PAGE_COUNT * 8))
+            {
+                continue;
+            }
+
+            const uint8_t page = static_cast<uint8_t>(screenY / 8);
+            const uint8_t bitMask = static_cast<uint8_t>(1u << (screenY % 8));
+            const bool shouldBeFilled = row < newFillHeight;
+
+            for (uint8_t col = 0; col < config.width; ++col)
+            {
+                const int32_t screenX = static_cast<int32_t>(config.startX) + static_cast<int32_t>(col);
+                if (screenX < 0 || screenX >= static_cast<int32_t>(COL_COUNT))
+                {
+                    continue;
+                }
+
+                if (shouldBeFilled)
+                {
+                    virtualBuf_[page][screenX] = static_cast<uint8_t>(virtualBuf_[page][screenX] | bitMask);
+                }
+                else
+                {
+                    virtualBuf_[page][screenX] = static_cast<uint8_t>(virtualBuf_[page][screenX] & ~bitMask);
+                }
+            }
+        }
+
+        slot.config.maxHeight = newFillHeight;
+    }
+
     void SSD1306Handler::applyValueFieldToVirtualScreen(ValueFieldSlot &slot)
     {
         using namespace symbols;
@@ -189,61 +350,104 @@ namespace ssd1306
             log_.e("Slot is not active or has no value!");
             return;
         }
+
         slot.rectCount = 0;
 
-        if (slot.config.direction == DirectionFromX::RIGHT)
+        if (slot.config.showSign)
         {
-
-            if (slot.config.showSign)
-            {
-                slot.rects[slot.rectCount++] = (slot.lastIntPart < 0) ? getSymbolRect(Symbol::MINUS) : getSymbolRect(Symbol::PLUS);
-            }
-
-            addIntPartToValueFieldSlot(slot, slot.lastIntPart);
-
-            if (slot.config.showDecimals)
-            {
-                slot.rects[slot.rectCount++] = getSymbolRect(Symbol::DOT, slot.config.size);
-                addFracPartToValueFieldSlot(slot, slot.lastFracPart);
-            }
-        }
-        else
-        {
-            if (slot.config.showDecimals)
-            {
-                addFracPartToValueFieldSlot(slot, slot.lastFracPart);
-                slot.rects[slot.rectCount++] = getSymbolRect(Symbol::DOT, slot.config.size);
-            }
-            addIntPartToValueFieldSlot(slot, slot.lastIntPart);
-            if (slot.config.showSign)
-            {
-                slot.rects[slot.rectCount++] = (slot.lastIntPart < 0) ? getSymbolRect(Symbol::MINUS) : getSymbolRect(Symbol::PLUS);
-            }
+            slot.rects[slot.rectCount++] = (slot.lastIntPart < 0) ? getSymbolRect(Symbol::MINUS) : getSymbolRect(Symbol::PLUS);
         }
 
-        uint8_t gapSize = slot.config.size == symbols::Size::SMALL ? 8 : 16;
-        uint8_t currentWidth = 0;
+        addIntPartToValueFieldSlot(slot, slot.lastIntPart);
+
+        if (slot.config.showDecimals)
+        {
+            slot.rects[slot.rectCount++] = getSymbolRect(Symbol::DOT, slot.config.size);
+            addFracPartToValueFieldSlot(slot, slot.lastFracPart);
+        }
+
+        const uint8_t gapSize = (slot.config.size == symbols::Size::SMALL) ? 8 : 16;
+
+        // Загальна ширина вмісту: кожен символ плюс проміжок після нього.
+        uint16_t totalWidth = 0;
         for (uint8_t i = 0; i < slot.rectCount; ++i)
         {
-            symbols::Rect &rect = slot.rects[i];
-            uint8_t startX = slot.config.direction == DirectionFromX::RIGHT ? slot.config.startX + currentWidth : slot.config.startX - currentWidth - rect.width;
-            updateVirtualScreen(rect, startX, slot.config.startY);
-            currentWidth += rect.width;
-            uint8_t gapData[8];
-            uint8_t gapStartX = slot.config.direction == DirectionFromX::RIGHT ? slot.config.startX + currentWidth : slot.config.startX - currentWidth - slot.config.gapWidth;
-            updateVirtualScreen(symbols::getVGapRect(gapData, slot.config.gapWidth, gapSize), gapStartX, slot.config.startY);
-            currentWidth += slot.config.gapWidth;
+            totalWidth += static_cast<uint16_t>(slot.rects[i].width) + slot.config.gapWidth;
         }
-        if (currentWidth > slot.config.maxWidth)
+
+        // Поле не звужується: maxWidth запам'ятовує найширший зі зображених станів.
+        if (totalWidth > slot.config.maxWidth)
         {
-            slot.config.maxWidth = currentWidth;
+            slot.config.maxWidth = (totalWidth > 255) ? 255 : static_cast<uint8_t>(totalWidth);
         }
-        else
+
+        const uint16_t maxW = slot.config.maxWidth;
+        const uint16_t remainingWidth = (maxW > totalWidth) ? (maxW - totalWidth) : 0;
+
+        int16_t baseX = slot.config.startX;
+        if (slot.config.direction == DirectionFromX::LEFT)
         {
-            uint8_t remainingWidth = slot.config.maxWidth - currentWidth;
-            uint8_t remainingData[20];
-            uint8_t remainingStartX = slot.config.direction == DirectionFromX::RIGHT ? slot.config.startX + currentWidth : slot.config.startX - currentWidth - remainingWidth;
-            updateVirtualScreen(symbols::getVGapRect(remainingData, remainingWidth, gapSize), remainingStartX, slot.config.startY);
+            baseX = static_cast<int16_t>(slot.config.startX) - static_cast<int16_t>(maxW);
+        }
+        else if (slot.config.direction == DirectionFromX::CENTER)
+        {
+            baseX = static_cast<int16_t>(slot.config.startX) - static_cast<int16_t>(maxW / 2);
+        }
+
+        // Розподіл вільного місця: RIGHT - праворуч, LEFT - ліворуч, CENTER - порівну.
+        uint16_t leftPad = 0;
+        uint16_t rightPad = 0;
+        if (remainingWidth > 0)
+        {
+            if (slot.config.direction == DirectionFromX::LEFT)
+            {
+                leftPad = remainingWidth;
+            }
+            else if (slot.config.direction == DirectionFromX::CENTER)
+            {
+                leftPad = remainingWidth / 2;
+                rightPad = remainingWidth - leftPad;
+            }
+            else
+            {
+                rightPad = remainingWidth;
+            }
+        }
+
+        // Очищення ділянки. Проміжки порожні, тому це те саме, що малювання нулями.
+        uint8_t clearBuf[CLEAR_CHUNK_WIDTH * MAX_GAP_BYTES];
+        auto clearSpan = [&](int16_t x, uint16_t width)
+        {
+            while (width > 0)
+            {
+                const uint8_t chunk = (width > CLEAR_CHUNK_WIDTH) ? CLEAR_CHUNK_WIDTH : static_cast<uint8_t>(width);
+                updateVirtualScreen(symbols::getVGapRect(clearBuf, chunk, gapSize), x, slot.config.startY);
+                x = static_cast<int16_t>(x + chunk);
+                width -= chunk;
+            }
+        };
+
+        if (leftPad > 0)
+        {
+            clearSpan(baseX, leftPad);
+        }
+
+        int16_t currentX = baseX + static_cast<int16_t>(leftPad);
+        for (uint8_t i = 0; i < slot.rectCount; ++i)
+        {
+            updateVirtualScreen(slot.rects[i], currentX, slot.config.startY);
+            currentX = static_cast<int16_t>(currentX + slot.rects[i].width);
+
+            if (slot.config.gapWidth > 0)
+            {
+                clearSpan(currentX, slot.config.gapWidth);
+                currentX = static_cast<int16_t>(currentX + slot.config.gapWidth);
+            }
+        }
+
+        if (rightPad > 0)
+        {
+            clearSpan(currentX, rightPad);
         }
     }
 
@@ -258,36 +462,20 @@ namespace ssd1306
             currentDigit /= 10;
         } while (currentDigit > 0);
 
-        if (slot.config.direction == DirectionFromX::RIGHT)
+        // Ведучі нулі завжди попереду, незалежно від напрямку.
+        if (slot.config.intDigits > 0 && digitCount < slot.config.intDigits)
         {
-            if (slot.config.intDigits > 0 && digitCount < slot.config.intDigits)
+            const uint8_t leadingZeros = slot.config.intDigits - digitCount;
+            for (uint8_t i = 0; i < leadingZeros; ++i)
             {
-                uint8_t leadingZeros = slot.config.intDigits - digitCount;
-                for (uint8_t i = 0; i < leadingZeros; ++i)
-                {
-                    slot.rects[slot.rectCount++] = symbols::getDigitRect(0, slot.config.size);
-                }
-            }
-            for (int8_t i = digitCount - 1; i >= 0; --i)
-            {
-                slot.rects[slot.rectCount++] = symbols::getDigitRect(digits[i], slot.config.size);
+                slot.rects[slot.rectCount++] = symbols::getDigitRect(0, slot.config.size);
             }
         }
-        else
-        {
 
-            for (uint8_t i = 0; i < digitCount; ++i)
-            {
-                slot.rects[slot.rectCount++] = symbols::getDigitRect(digits[i], slot.config.size);
-            }
-            if (slot.config.intDigits > 0 && digitCount < slot.config.intDigits)
-            {
-                uint8_t leadingZeros = slot.config.intDigits - digitCount;
-                for (uint8_t i = 0; i < leadingZeros; ++i)
-                {
-                    slot.rects[slot.rectCount++] = symbols::getDigitRect(0, slot.config.size);
-                }
-            }
+        // Цифри завжди MSB-first (найстарша перша), напрямок впливає лише на позиціонування.
+        for (int8_t i = digitCount - 1; i >= 0; --i)
+        {
+            slot.rects[slot.rectCount++] = symbols::getDigitRect(digits[i], slot.config.size);
         }
     }
 
@@ -302,23 +490,14 @@ namespace ssd1306
             currentDigit /= 10;
         }
 
-        if (slot.config.direction == DirectionFromX::RIGHT)
+        // Цифри завжди MSB-first (найстарша перша), напрямок впливає лише на позиціонування.
+        for (int8_t i = digitCount - 1; i >= 0; --i)
         {
-            for (int8_t i = digitCount - 1; i >= 0; --i)
-            {
-                slot.rects[slot.rectCount++] = symbols::getDigitRect(digits[i], slot.config.size);
-            }
-        }
-        else
-        {
-            for (uint8_t i = 0; i < digitCount; ++i)
-            {
-                slot.rects[slot.rectCount++] = symbols::getDigitRect(digits[i], slot.config.size);
-            }
+            slot.rects[slot.rectCount++] = symbols::getDigitRect(digits[i], slot.config.size);
         }
     }
 
-    void SSD1306Handler::updateVirtualScreen(symbols::Rect rect, uint8_t startX, uint8_t startY)
+    void SSD1306Handler::updateVirtualScreen(symbols::Rect rect, int16_t startX, uint8_t startY)
     {
         log_.i("== updateVirtualScreen() ==");
         if (rect.data == nullptr || rect.width == 0 || rect.height == 0)
@@ -326,11 +505,46 @@ namespace ssd1306
             return;
         }
 
+        // Обрізання по межах екрана: все, що поза масивом, просто не малюється.
+        if (startX >= COL_COUNT || startX + rect.width <= 0 || startY >= PAGE_COUNT * 8)
+        {
+            return;
+        }
+
+        // Вертикальне обрізання.
+        const uint8_t screenHeight = static_cast<uint8_t>(PAGE_COUNT * 8);
+        if (static_cast<uint16_t>(startY) + rect.height > screenHeight)
+        {
+            rect.height = static_cast<uint8_t>(screenHeight - startY);
+        }
+
+        // Горизонтальне обрізання: зсуваємо прямокутник і звужуємо ширину.
+        // srcWidth - крок (stride) у масиві даних, він залишається оригінальним.
+        const uint8_t srcWidth = rect.width;
+        uint16_t srcColOffset = 0;
+        if (startX < 0)
+        {
+            srcColOffset = static_cast<uint16_t>(-startX);
+            rect.width = static_cast<uint8_t>(rect.width > srcColOffset ? rect.width - srcColOffset : 0);
+            startX = 0;
+        }
+        if (rect.width == 0)
+        {
+            return;
+        }
+        if (static_cast<uint16_t>(startX) + rect.width > COL_COUNT)
+        {
+            rect.width = static_cast<uint8_t>(COL_COUNT - startX);
+        }
+
         const uint8_t startPage = startY / 8;
         const uint8_t endPage = (startY + rect.height - 1) / 8;
-        const uint8_t endX = startX + rect.width - 1;
+        const uint8_t endX = static_cast<uint8_t>(startX) + rect.width - 1;
         const uint8_t startPageShift = startY % 8;
         const uint8_t endPageShift = (startY + rect.height) % 8;
+
+        // Розмір даних рахується по оригінальній ширині (крок у масиві).
+        const size_t srcSize = static_cast<size_t>(srcWidth) * ((rect.height + 7) / 8);
 
         log_.i("startPage: %d", startPage);
         log_.i("endPage: %d", endPage);
@@ -346,7 +560,7 @@ namespace ssd1306
         {
             for (size_t col = startX; col <= endX; ++col)
             {
-                const size_t colOffset = col - startX;
+                const size_t colOffset = (col - startX) + srcColOffset;
 
                 for (size_t page = startPage; page <= endPage; ++page)
                 {
@@ -365,9 +579,9 @@ namespace ssd1306
 
                         const size_t rectBand = static_cast<size_t>(relY) / 8;
                         const uint8_t rectBit = static_cast<uint8_t>(relY % 8);
-                        const size_t idx = rectBand * rect.width + colOffset;
+                        const size_t idx = rectBand * srcWidth + colOffset;
 
-                        if (idx >= rect.size())
+                        if (idx >= srcSize)
                         {
                             continue;
                         }

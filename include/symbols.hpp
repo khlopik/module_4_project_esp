@@ -18,7 +18,7 @@ namespace symbols
 
         uint16_t size() const
         {
-            return width * (height / 8);
+            return width * ((height + 7) / 8);
         }
     };
 
