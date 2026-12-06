@@ -3,12 +3,6 @@
 #include "iot_button.h"
 #include "button_gpio.h"
 #include "freertos/FreeRTOS.h"
-#include "esp_log.h"
-
-namespace
-{
-    const char *TAG = "BUTTON";
-} // namespace
 
 namespace button
 {
@@ -28,7 +22,7 @@ namespace button
 
     void ButtonHandler::setOnPressCallback(EventCallback cb)
     {
-        ESP_LOGI(TAG, "onButtonPress()");
+        log_.i("onButtonPress()");
         if (!btn_)
         {
             return;
@@ -40,7 +34,7 @@ namespace button
 
     void ButtonHandler::setOnReleaseCallback(EventCallback cb)
     {
-        ESP_LOGI(TAG, "onButtonRelease()");
+        log_.i("onButtonRelease()");
         if (!btn_)
         {
             return;

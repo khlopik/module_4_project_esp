@@ -3,6 +3,7 @@
 #include "freertos/FreeRTOS.h"
 #include "button_gpio.h"
 #include "driver/gpio.h"
+#include "logger.hpp"
 
 namespace button
 {
@@ -19,5 +20,6 @@ namespace button
         button_handle_t btn_ = nullptr;
         EventCallback onPressCallback_ = nullptr;
         EventCallback onReleaseCallback_ = nullptr;
+        logger::Logger log_{"BUTTON", logger::LogLevel::ERRORS};
     };
 }

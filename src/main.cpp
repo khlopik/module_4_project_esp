@@ -19,7 +19,7 @@
 
 namespace
 {
-    inline logger::Logger log_{"SCREEN", logger::LogLevel::ERRORS};
+    inline logger::Logger log_{"MAIN", logger::LogLevel::ERRORS};
 
     button::ButtonHandler buttonHandler;
     led::LedHandler ledHandle;
@@ -144,30 +144,48 @@ namespace
             uint8_t seconds = 0;
         };
         CurrentValue currentValue;
-        bool isFirstRun = false;
+        bool isFirstRun = true;
+        bool rtcAvailable = false;
         while (true)
         {
+            // Читаємо час з RTC: цим же оновлюється стан підключення модуля.
+            rtcHandler.update();
+            const bool rtcConnected = rtcHandler.getStatus() == rtc::Status::CONNECTED;
+
+            // Системний час синхронізується з RTC лише один раз - коли модуль
+            // з'явився, а час ще не було встановлено (вручну або з RTC).
+            if (rtcConnected && !rtcHandler.isSystemTimeSet())
+            {
+                rtcHandler.syncSystemTime();
+            }
+
             time_t currentTime;
             time(&currentTime);
             tm timeInfo = {};
             localtime_r(&currentTime, &timeInfo);
 
-            if (timeInfo.tm_mday != currentValue.day || isFirstRun)
-            {
-                currentValue.day = static_cast<uint8_t>(timeInfo.tm_mday);
-                screenHandler.updateValueField(dashboardHandles.day, currentValue.day, 0);
-            }
+            // Дата в форматі, який використовує dashboard.
+            const uint8_t day = static_cast<uint8_t>(timeInfo.tm_mday);
+            const uint8_t month = static_cast<uint8_t>(timeInfo.tm_mon + 1);
+            const uint8_t year = static_cast<uint8_t>(timeInfo.tm_year - 100);
 
-            if (timeInfo.tm_mon + 1 != currentValue.month || isFirstRun)
-            {
-                currentValue.month = static_cast<uint8_t>(timeInfo.tm_mon + 1);
-                screenHandler.updateValueField(dashboardHandles.month, currentValue.month, 0);
-            }
+            // Секція дати: або дата, або повідомлення про відсутність RTC.
+            // Перемальовуємо лише коли стан змінився або дата оновилася.
+            const bool dateChanged = (day != currentValue.day ||
+                                      month != currentValue.month ||
+                                      year != currentValue.year);
 
-            if (timeInfo.tm_year - 100 != currentValue.year || isFirstRun)
+            if (isFirstRun || rtcConnected != rtcAvailable || (rtcAvailable && dateChanged))
             {
-                currentValue.year = static_cast<uint8_t>(timeInfo.tm_year - 100);
-                screenHandler.updateValueField(dashboardHandles.year, currentValue.year, 0);
+                rtcAvailable = rtcConnected;
+                currentValue.day = day;
+                currentValue.month = month;
+                currentValue.year = year;
+                dashboard::updateDateSection(screenHandler, dashboardHandles,
+                                             currentValue.day,
+                                             currentValue.month,
+                                             currentValue.year,
+                                             rtcAvailable);
             }
 
             if (timeInfo.tm_hour != currentValue.hours || isFirstRun)
@@ -187,7 +205,7 @@ namespace
                 currentValue.seconds = static_cast<uint8_t>(timeInfo.tm_sec);
                 screenHandler.updateValueField(dashboardHandles.seconds, currentValue.seconds, 0);
             }
-            isFirstRun = true;
+            isFirstRun = false;
             screenHandler.sendUpdates();
             vTaskDelay(pdMS_TO_TICKS(1000));
         }
@@ -248,10 +266,11 @@ namespace
             };
             rtcHandler.setTime(timeData);
             rtcHandler.update();
+            rtcHandler.syncSystemTime();
         }
         else
         {
-            ESP_LOGE("CMD", "Invalid format for the date/time: YYYY-MM-DD HH:mm:ss");
+            log_.e("Invalid format for the date/time: YYYY-MM-DD HH:mm:ss");
         }
     }
 } // namespace

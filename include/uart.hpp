@@ -6,6 +6,7 @@
 #include "freertos/FreeRTOS.h"
 #include "driver/uart.h"
 #include "driver/gpio.h"
+#include "logger.hpp"
 
 namespace uart
 {
@@ -60,5 +61,6 @@ namespace uart
         static constexpr UBaseType_t QUEUE_LENGTH = 4;
 
         CommandCallback callback_ = nullptr;
+        logger::Logger log_{"UART", logger::LogLevel::ERRORS};
     }; // class UartHandler
 } // namespace uart

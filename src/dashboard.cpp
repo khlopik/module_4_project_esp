@@ -6,6 +6,14 @@ namespace dashboard
 {
     namespace
     {
+        // Зона, яку займає секція дати (день, місяць, рік).
+        // Цифри дати та роздільники малюються з startY = 2 і мають висоту 8,
+        // тобто займають рядки 2..9.
+        constexpr uint8_t DATE_SECTION_X = 0;
+        constexpr uint8_t DATE_SECTION_WIDTH = 55;
+        constexpr uint8_t DATE_SECTION_Y = 2;
+        constexpr uint8_t DATE_SECTION_HEIGHT = 8;
+
         void createStaticGraphics(screen::ScreenHandler &handler)
         {
             using namespace symbols;
@@ -44,11 +52,16 @@ namespace dashboard
             uint8_t dateTimeLineBuff[128];
             handler.updateVirtualScreen(symbols::getHLineRect(dateTimeLineBuff, 128, 1, 6), 0, 8);
 
-            handler.updateVirtualScreen(getSymbolRect(Symbol::MINUS, Size::SMALL), 14, 2);
-            handler.updateVirtualScreen(getSymbolRect(Symbol::MINUS, Size::SMALL), 34, 2);
-
             handler.updateVirtualScreen(getSymbolRect(Symbol::COLON, Size::SMALL), 89, 2);
             handler.updateVirtualScreen(getSymbolRect(Symbol::COLON, Size::SMALL), 109, 2);
+        }
+
+        // Роздільники дати: тире між днем, місяцем і роком.
+        void createDateSeparators(screen::ScreenHandler &handler)
+        {
+            using namespace symbols;
+            handler.updateVirtualScreen(getSymbolRect(Symbol::MINUS, Size::SMALL), 14, 2);
+            handler.updateVirtualScreen(getSymbolRect(Symbol::MINUS, Size::SMALL), 34, 2);
         }
     } // namespace
 
@@ -113,6 +126,17 @@ namespace dashboard
         handles.month = handler.createValueField(dateTimeValueConfig);
         dateTimeValueConfig.startX = 40;
         handles.year = handler.createValueField(dateTimeValueConfig);
+
+        screen::TextFieldConfig noRtcConfig = {
+            .startX = DATE_SECTION_X,
+            .startY = DATE_SECTION_Y,
+            .maxWidth = 0,
+            .gapWidth = 1,
+            // Текст починається з лівого краю зони дати, тому напрямок RIGHT.
+            .direction = screen::DirectionFromX::RIGHT,
+        };
+        handles.noRtc = handler.createTextField(noRtcConfig);
+
         dateTimeValueConfig.startX = 75;
         handles.hours = handler.createValueField(dateTimeValueConfig);
         dateTimeValueConfig.startX = 95;
@@ -121,5 +145,27 @@ namespace dashboard
         handles.seconds = handler.createValueField(dateTimeValueConfig);
 
         return handles;
+    }
+
+    void updateDateSection(screen::ScreenHandler &handler, Handles &handles,
+                           uint8_t day, uint8_t month, uint8_t year, bool rtcAvailable)
+    {
+        // Порядок важливий: спершу очищаємо зону, потім малюємо вміст.
+        // Текстове поле "no rtc" очищає власну ширину, тому дата має бути
+        // намальована після нього, а не до.
+        if (!rtcAvailable)
+        {
+            // Стираємо всю дату разом з роздільниками і показуємо повідомлення.
+            handler.clearRegion(DATE_SECTION_X, DATE_SECTION_Y, DATE_SECTION_WIDTH, DATE_SECTION_HEIGHT);
+            handler.updateTextField(handles.noRtc, "no rtc");
+            return;
+        }
+
+        // RTC знову доступний: прибираємо повідомлення і повертаємо дату.
+        handler.updateTextField(handles.noRtc, "");
+        createDateSeparators(handler);
+        handler.updateValueField(handles.day, day, 0, true);
+        handler.updateValueField(handles.month, month, 0, true);
+        handler.updateValueField(handles.year, year, 0, true);
     }
 } // namespace dashboard

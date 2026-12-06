@@ -1,10 +1,4 @@
 #include "uart.hpp"
-#include "esp_log.h"
-
-namespace
-{
-    const char *TAG = "UART";
-} // namespace
 
 namespace uart
 {
@@ -107,7 +101,7 @@ namespace uart
         {
             if (xQueueReceive(messageQueue_, &command, portMAX_DELAY) == pdPASS)
             {
-                ESP_LOGI(TAG, "sendMessage()");
+                log_.i("sendMessage()");
 
                 if (command == TxCommand::Unknown)
                 {
@@ -128,7 +122,7 @@ namespace uart
                     stringCommand = "Unknown";
                 }
 
-                ESP_LOGI(TAG, "stringCommand: %s", stringCommand);
+                log_.i("stringCommand: %s", stringCommand);
                 char tx[16];
                 int len = snprintf(tx, sizeof(tx), "%s\n", stringCommand);
                 uart_write_bytes(portNum_, tx, len);

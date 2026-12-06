@@ -2,22 +2,16 @@
 #include "freertos/FreeRTOS.h"
 #include <cstdio>
 #include <cstring>
-#include "esp_log.h"
 #include <iterator>
-
-namespace
-{
-    const char *TAG = "CONSOLE";
-}
 
 namespace console
 {
     void ConsoleHandler::init()
     {
-        ESP_LOGI(TAG, "== init() ==");
+        log_.i("== init() ==");
         if (xTaskCreate(readUserInputTask, "console_read", 3072, this, 5, nullptr) != pdPASS)
         {
-            ESP_LOGE(TAG, "Error while running task.");
+            log_.e("Error while running task.");
             abort();
         }
     }
@@ -102,7 +96,7 @@ namespace console
         Command cmd = parseCommand(line);
         if (cmd == Command::UNKNOWN)
         {
-            ESP_LOGE(TAG, "Unknown command %s", line);
+            log_.e("Unknown command %s", line);
             return;
         }
         if (callbackOnCommand_)

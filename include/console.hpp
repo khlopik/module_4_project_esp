@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdio>
+#include "logger.hpp"
 
 namespace console
 {
@@ -62,5 +63,6 @@ namespace console
         InputMode inputMode_ = InputMode::COMMAND;
         CommandCallback callbackOnCommand_ = nullptr;
         InputCallback callbackOnInput_ = nullptr;
+        logger::Logger log_{"CONSOLE", logger::LogLevel::ERRORS};
     };
 } // console
