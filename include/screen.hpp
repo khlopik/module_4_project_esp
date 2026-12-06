@@ -124,9 +124,6 @@ namespace screen
     {
     public:
         void init(i2c::I2CHandler *i2cHandler);
-        void createMeteoScreen();
-        void createLightScreen();
-        void createDateTimeScreen();
         // void sendCommand(uint8_t *data, uint8_t size);
         esp_err_t sendCommand(std::initializer_list<uint8_t> bytes);
         ValueHandle createValueField(ValueFieldConfig &config);

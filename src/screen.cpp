@@ -55,56 +55,6 @@ namespace screen
         sendCommand({CMD_DISPLAY_ON});
     }
 
-    void ScreenHandler::createMeteoScreen()
-    {
-        using namespace symbols;
-        updateVirtualScreen(getSymbolRect(Symbol::TEMPERATURE_ICON), 1, 17);
-        updateVirtualScreen(getSymbolRect(Symbol::DEGREE), 60, 16);
-        updateVirtualScreen(getLetterRect(Letter::C), 65, 16);
-
-        updateVirtualScreen(getSymbolRect(Symbol::HUMIDITY_ICON), 0, 32);
-        updateVirtualScreen(getSymbolRect(Symbol::PERCENT), 63, 32);
-        updateVirtualScreen(getSymbolRect(Symbol::PRESSURE_ICON), 0, 48);
-        updateVirtualScreen(getLetterRect(Letter::cyrM), 60, 53);
-        updateVirtualScreen(getLetterRect(Letter::cyrM), 66, 53);
-    }
-
-    void ScreenHandler::createLightScreen()
-    {
-        using namespace symbols;
-        updateVirtualScreen(getSymbolRect(Symbol::LIGHTNESS_ICON), 95, 24);
-        uint8_t vLineBuff[16];
-        updateVirtualScreen(getVLineRect(vLineBuff, 1, 48), 78, 16);
-        updateVirtualScreen(getVLineRect(vLineBuff, 1, 43), 120, 19);
-        updateVirtualScreen(getVLineRect(vLineBuff, 1, 43), 125, 19);
-        // updateVirtualScreen(getVLineRect(vLineBuff, 2, 34), 122, 28);
-        uint8_t hLineBuff[10];
-        for (uint8_t i = 0; i < 10; ++i)
-        {
-            hLineBuff[i] = 0b00100000;
-        }
-        symbols::Rect hLineRect = {
-            .width = 10,
-            .height = 8,
-            .data = hLineBuff,
-            .mask = hLineBuff,
-        };
-        updateVirtualScreen(hLineRect, 118, 56);
-    }
-
-    void ScreenHandler::createDateTimeScreen()
-    {
-        uint8_t hLineBuff[128];
-        updateVirtualScreen(symbols::getHLineRect(hLineBuff, 128, 1, 6), 0, 8);
-        using namespace symbols;
-
-        updateVirtualScreen(getSymbolRect(Symbol::MINUS, Size::SMALL), 14, 2);
-        updateVirtualScreen(getSymbolRect(Symbol::MINUS, Size::SMALL), 34, 2);
-
-        updateVirtualScreen(getSymbolRect(Symbol::COLON, Size::SMALL), 89, 2);
-        updateVirtualScreen(getSymbolRect(Symbol::COLON, Size::SMALL), 109, 2);
-    }
-
     esp_err_t ScreenHandler::sendCommand(std::initializer_list<uint8_t> bytes)
     {
         if (!devHandle_)

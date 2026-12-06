@@ -7,6 +7,7 @@
 #include "config.hpp"
 #include "i2c.hpp"
 #include "screen.hpp"
+#include "dashboard.hpp"
 #include "meteo.hpp"
 #include "light.hpp"
 #include "rtc.hpp"
@@ -34,21 +35,7 @@ namespace
     rtc::RTCHandler rtcHandler;
     screen::ScreenHandler screenHandler;
 
-    struct ScreenValueHandles
-    {
-        screen::ValueHandle temp;
-        screen::ValueHandle humid;
-        screen::ValueHandle pres;
-        screen::ValueHandle light;
-        screen::ValueHandle lightBar;
-        screen::ValueHandle day;
-        screen::ValueHandle month;
-        screen::ValueHandle year;
-        screen::ValueHandle hours;
-        screen::ValueHandle minutes;
-        screen::ValueHandle seconds;
-    };
-    ScreenValueHandles screenHandles;
+    dashboard::Handles dashboardHandles;
     console::ConsoleHandler consoleHandler;
 
     uint8_t convertRGBValueToBarHeight(uint8_t value)
@@ -118,7 +105,7 @@ namespace
                 uint16_t fracPart = temp % 10;
                 log_.i("temp int part: %d", intPart);
                 log_.i("temp frac part: %d", fracPart);
-                screenHandler.updateValueField(screenHandles.temp, intPart, fracPart);
+                screenHandler.updateValueField(dashboardHandles.temp, intPart, fracPart);
             }
 
             uint32_t hum = meteoHandler.getHumScaled();
@@ -129,7 +116,7 @@ namespace
                 uint16_t fracPart = hum % 10;
                 log_.i("hum int part: %d", intPart);
                 log_.i("hum frac part: %d", fracPart);
-                screenHandler.updateValueField(screenHandles.humid, intPart, fracPart);
+                screenHandler.updateValueField(dashboardHandles.humid, intPart, fracPart);
             }
 
             uint32_t pres = meteoHandler.getPresScaled();
@@ -137,7 +124,7 @@ namespace
             {
                 lastPres = pres;
                 log_.i("pres int part: %d", pres);
-                screenHandler.updateValueField(screenHandles.pres, pres, 0);
+                screenHandler.updateValueField(dashboardHandles.pres, pres, 0);
             }
             screenHandler.sendUpdates();
 
@@ -168,107 +155,42 @@ namespace
             if (timeInfo.tm_mday != currentValue.day || isFirstRun)
             {
                 currentValue.day = static_cast<uint8_t>(timeInfo.tm_mday);
-                screenHandler.updateValueField(screenHandles.day, currentValue.day, 0);
+                screenHandler.updateValueField(dashboardHandles.day, currentValue.day, 0);
             }
 
             if (timeInfo.tm_mon + 1 != currentValue.month || isFirstRun)
             {
                 currentValue.month = static_cast<uint8_t>(timeInfo.tm_mon + 1);
-                screenHandler.updateValueField(screenHandles.month, currentValue.month, 0);
+                screenHandler.updateValueField(dashboardHandles.month, currentValue.month, 0);
             }
 
             if (timeInfo.tm_year - 100 != currentValue.year || isFirstRun)
             {
                 currentValue.year = static_cast<uint8_t>(timeInfo.tm_year - 100);
-                screenHandler.updateValueField(screenHandles.year, currentValue.year, 0);
+                screenHandler.updateValueField(dashboardHandles.year, currentValue.year, 0);
             }
 
             if (timeInfo.tm_hour != currentValue.hours || isFirstRun)
             {
                 currentValue.hours = static_cast<uint8_t>(timeInfo.tm_hour);
-                screenHandler.updateValueField(screenHandles.hours, currentValue.hours, 0);
+                screenHandler.updateValueField(dashboardHandles.hours, currentValue.hours, 0);
             }
 
             if (timeInfo.tm_min != currentValue.minutes || isFirstRun)
             {
                 currentValue.minutes = static_cast<uint8_t>(timeInfo.tm_min);
-                screenHandler.updateValueField(screenHandles.minutes, currentValue.minutes, 0);
+                screenHandler.updateValueField(dashboardHandles.minutes, currentValue.minutes, 0);
             }
 
             if (timeInfo.tm_sec != currentValue.seconds || isFirstRun)
             {
                 currentValue.seconds = static_cast<uint8_t>(timeInfo.tm_sec);
-                screenHandler.updateValueField(screenHandles.seconds, currentValue.seconds, 0);
+                screenHandler.updateValueField(dashboardHandles.seconds, currentValue.seconds, 0);
             }
             isFirstRun = true;
             screenHandler.sendUpdates();
             vTaskDelay(pdMS_TO_TICKS(1000));
         }
-    }
-
-    void initScreenValues()
-    {
-        screen::ValueFieldConfig valueConfig = {
-            .startX = 55,
-            .startY = 16,
-            .showDecimals = true,
-            .showSign = true,
-            .decimalPlaces = meteoConfig::tempDecimalPlaces,
-            .maxWidth = 5,
-            .gapWidth = 1,
-            .direction = screen::DirectionFromX::LEFT,
-            .size = symbols::Size::LARGE,
-        };
-        screenHandles.temp = screenHandler.createValueField(valueConfig);
-
-        valueConfig.startY = 32;
-        valueConfig.showSign = false;
-        screenHandles.humid = screenHandler.createValueField(valueConfig);
-
-        valueConfig.startY = 48;
-        valueConfig.showDecimals = false;
-        screenHandles.pres = screenHandler.createValueField(valueConfig);
-
-        valueConfig.startX = 100;
-        valueConfig.direction = screen::DirectionFromX::CENTER;
-        valueConfig.size = symbols::Size::SMALL;
-        screenHandles.light = screenHandler.createValueField(valueConfig);
-
-        screen::ValueBarConfig barConfig = {
-            .startX = 122,
-            .startY = 61,
-            .width = 2,
-            .height = 43,
-            .minValue = 0,
-            .maxValue = 100000,
-            .direction = screen::DirectionFromY::UP,
-            .scale = screen::BarScale::LOGARITHMIC,
-        };
-        screenHandles.lightBar = screenHandler.createValueBar(barConfig);
-
-        screen::ValueFieldConfig dateTimeValueConfig = {
-            .startX = 0,
-            .startY = 2,
-            .showDecimals = false,
-            .showSign = false,
-            .decimalPlaces = 0,
-            .intDigits = 2,
-            .maxWidth = 0,
-            .gapWidth = 1,
-            .direction = screen::DirectionFromX::RIGHT,
-            .size = symbols::Size::SMALL,
-        };
-        screenHandles.day = screenHandler.createValueField(dateTimeValueConfig);
-        dateTimeValueConfig.startX = 20;
-        screenHandles.month = screenHandler.createValueField(dateTimeValueConfig);
-        dateTimeValueConfig.startX = 40;
-        screenHandles.year = screenHandler.createValueField(dateTimeValueConfig);
-        dateTimeValueConfig.startX = 75;
-        screenHandles.hours = screenHandler.createValueField(dateTimeValueConfig);
-        dateTimeValueConfig.startX = 95;
-        screenHandles.minutes = screenHandler.createValueField(dateTimeValueConfig);
-        dateTimeValueConfig.startX = 115;
-        screenHandles.seconds = screenHandler.createValueField(dateTimeValueConfig);
     }
 
     void updateLightValueOnScreenTask(void *pvParams)
@@ -281,8 +203,8 @@ namespace
             if (lightValue != lastLightValue)
             {
                 log_.i("Light value update: %u", lightValue);
-                screenHandler.updateValueField(screenHandles.light, lightValue, 0);
-                screenHandler.updateValueBar(screenHandles.lightBar, lightValue);
+                screenHandler.updateValueField(dashboardHandles.light, lightValue, 0);
+                screenHandler.updateValueBar(dashboardHandles.lightBar, lightValue);
                 screenHandler.sendUpdates();
 
                 lastLightValue = lightValue;
@@ -350,11 +272,8 @@ void setup()
     i2cHandler.scan();
 
     screenHandler.init(&i2cHandler);
-    screenHandler.createMeteoScreen();
-    screenHandler.createLightScreen();
-    screenHandler.createDateTimeScreen();
+    dashboardHandles = dashboard::init(screenHandler);
     screenHandler.sendUpdates();
-    initScreenValues();
 
     meteoHandler.init(&i2cHandler, meteoHandlerConfig);
 
