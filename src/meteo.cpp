@@ -33,24 +33,46 @@ namespace meteo
         humidDecimalPlaces_ = config.humidDecimalPlaces;
         pressureDecimalPlaces_ = config.pressureDecimalPlaces;
 
+        // Задача створюється завжди, навіть якщо модуль зараз не підключено:
+        // вона періодично намагається ініціалізувати датчик, щоб модуль можна
+        // було підключити без перезавантаження пристрою.
+        if (xTaskCreate(updateTask, "Log Meteo", 2048, this, 3, NULL) != pdPASS)
+        {
+            log_.e("Failed to create update task!");
+            abort();
+        }
+    }
+
+    bool MeteoHandler::initializeSensor()
+    {
         vTaskDelay(pdMS_TO_TICKS(10));
 
         uint8_t sendData[2] = {reg::CHIP_ID};
         uint8_t receiveData[1];
+        esp_err_t ret;
         ret = i2cHandler_->transmitReceive(devHandle_, sendData, 1, receiveData, 1, TIMEOUT);
         if (ret != ESP_OK)
         {
             log_.e("Some error occurred: %s", esp_err_to_name(ret));
-            return;
+            return false;
         }
         log_.i("ChipID: 0b" BYTE_TO_BINARY_PATTERN, BYTE_TO_BINARY(receiveData[0]));
+
+        // BME280 повертає 0x60 у відповідь на читання CHIP_ID.
+        // Якщо значення інше - на шині сидить інший пристрій або датчик
+        // відповідає некоректно.
+        if (receiveData[0] != CHIP_ID_VALUE)
+        {
+            log_.e("Unexpected chip ID: 0x%02X", receiveData[0]);
+            return false;
+        }
 
         sendData[0] = reg::STATUS;
         ret = i2cHandler_->transmitReceive(devHandle_, sendData, 1, receiveData, 1, TIMEOUT);
         if (ret != ESP_OK)
         {
             log_.e("Some error occurred!");
-            return;
+            return false;
         }
         log_.i("STATUS: 0b" BYTE_TO_BINARY_PATTERN, BYTE_TO_BINARY(receiveData[0]));
         bool isCalReady = (receiveData[0] & 1u) == 0;
@@ -61,7 +83,7 @@ namespace meteo
         if (ret != ESP_OK)
         {
             log_.e("Some error occurred!");
-            return;
+            return false;
         }
         sendData[0] = reg::CAL_DATA_BLOCK2;
         uint8_t calibDataBlock2[7];
@@ -69,7 +91,7 @@ namespace meteo
         if (ret != ESP_OK)
         {
             log_.e("Some error occurred!");
-            return;
+            return false;
         }
         sendData[0] = reg::CONFIG;
         sendData[1] = 0x80;
@@ -77,14 +99,14 @@ namespace meteo
         if (ret != ESP_OK)
         {
             log_.e("Some error occurred!");
-            return;
+            return false;
         }
         log_.i("CONFIG Saved");
         ret = i2cHandler_->transmitReceive(devHandle_, sendData, 1, receiveData, 1, TIMEOUT);
         if (ret != ESP_OK)
         {
             log_.e("Some error occurred!");
-            return;
+            return false;
         }
         log_.i("CONFIG: 0b" BYTE_TO_BINARY_PATTERN, BYTE_TO_BINARY(receiveData[0]));
         sendData[0] = reg::CTRL_HUM;
@@ -93,14 +115,14 @@ namespace meteo
         if (ret != ESP_OK)
         {
             log_.e("Some error occurred!");
-            return;
+            return false;
         }
         log_.i("CTRL_HUM Saved");
         ret = i2cHandler_->transmitReceive(devHandle_, sendData, 1, receiveData, 1, TIMEOUT);
         if (ret != ESP_OK)
         {
             log_.e("Some error occurred!");
-            return;
+            return false;
         }
         log_.i("CTRL_HUM: 0b" BYTE_TO_BINARY_PATTERN, BYTE_TO_BINARY(receiveData[0]));
 
@@ -110,25 +132,20 @@ namespace meteo
         if (ret != ESP_OK)
         {
             log_.e("Some error occurred!");
-            return;
+            return false;
         }
         log_.i("CTRL_MEAS Saved");
         ret = i2cHandler_->transmitReceive(devHandle_, sendData, 1, receiveData, 1, TIMEOUT);
         if (ret != ESP_OK)
         {
             log_.e("Some error occurred!");
-            return;
+            return false;
         }
         log_.i("CTRL_MEAS: 0b" BYTE_TO_BINARY_PATTERN, BYTE_TO_BINARY(receiveData[0]));
         assignCalibDataBlock1(calibDataBlock1);
         assignCalibDataBlock2(calibDataBlock2);
 
-        updateValues();
-
-        if (xTaskCreate(updateTask, "Log Meteo", 2048, this, 3, NULL) != pdPASS)
-        {
-            abort();
-        }
+        return true;
     }
 
     void MeteoHandler::assignCalibDataBlock1(uint8_t *data)
@@ -182,8 +199,22 @@ namespace meteo
         if (ret != ESP_OK)
         {
             log_.e("Some error occurred!");
+            ++errorCount_;
+            if (errorCount_ >= MAX_ERROR_COUNT && status_ != Status::DISCONNECTED)
+            {
+                status_ = Status::DISCONNECTED;
+                log_.e("Meteo module is not responding");
+            }
             return;
         }
+
+        errorCount_ = 0;
+        if (status_ != Status::CONNECTED)
+        {
+            status_ = Status::CONNECTED;
+            log_.i("Meteo module has been connected");
+        }
+
         for (uint8_t i = 0; i < 8; ++i)
         {
             log_.i("receiveData[%d]: b8=0x%02" PRIX8, i, receiveData[i]);
@@ -291,6 +322,11 @@ namespace meteo
         return pressureScaled_;
     }
 
+    Status MeteoHandler::getStatus() const
+    {
+        return status_;
+    }
+
     void MeteoHandler::updateTask(void *pvParams)
     {
         auto *self = static_cast<MeteoHandler *>(pvParams);
@@ -303,9 +339,34 @@ namespace meteo
 
     void MeteoHandler::updateLoop()
     {
+        bool initialized = false;
+
         while (true)
         {
+            if (!initialized)
+            {
+                // Датчик ще не налаштовано: намагаємось зробити це, поки
+                // модуль не з'явиться на шині.
+                initialized = initializeSensor();
+                if (!initialized)
+                {
+                    status_ = Status::DISCONNECTED;
+                    vTaskDelay(pdMS_TO_TICKS(INIT_RETRY_INTERVAL_MS));
+                    continue;
+                }
+                log_.i("Meteo module has been initialized");
+            }
+
+            const bool wasConnected = (status_ == Status::CONNECTED);
             updateValues();
+
+            if (wasConnected && status_ == Status::DISCONNECTED)
+            {
+                // Модуль відпав - скидаємо прапорець ініціалізації, щоб при
+                // його поверненні ми знову перезапустили вимірювання.
+                initialized = false;
+            }
+
             vTaskDelay(pdMS_TO_TICKS(meteoConfig::refreshIntervalMs));
         }
     }

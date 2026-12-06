@@ -19,6 +19,19 @@ namespace dashboard
         screen::ValueHandle minutes;
         screen::ValueHandle seconds;
         screen::ValueHandle noRtc;
+
+        // Текстові поля секції meteo.
+        screen::ValueHandle noMeteo;
+        screen::ValueHandle meteoWord;
+        screen::ValueHandle meteoData;
+
+        // Одиниці вимірювання.
+        screen::ValueHandle pressureUnit;
+        screen::ValueHandle lightUnit;
+
+        // Текстові поля секції світла.
+        screen::ValueHandle noLight;
+        screen::ValueHandle lightData;
     };
 
     // Малює статичну графіку панелі та створює поля для всіх показників.
@@ -29,4 +42,16 @@ namespace dashboard
     // показується повідомлення про відсутність модуля RTC.
     void updateDateSection(screen::ScreenHandler &handler, Handles &handles,
                            uint8_t day, uint8_t month, uint8_t year, bool rtcAvailable);
+
+    // Оновлює секцію meteo. Якщо meteoAvailable == false, замість значень
+    // показується повідомлення про відсутність модуля.
+    void updateMeteoSection(screen::ScreenHandler &handler, Handles &handles,
+                            int32_t tempIntPart, uint16_t tempFracPart,
+                            int32_t humidIntPart, uint16_t humidFracPart,
+                            int32_t presIntPart, bool meteoAvailable);
+
+    // Оновлює секцію світла. Якщо lightAvailable == false, замість значення
+    // та одиниці вимірювання показується повідомлення про відсутність модуля.
+    void updateLightSection(screen::ScreenHandler &handler, Handles &handles,
+                            uint32_t lightValue, bool lightAvailable);
 } // namespace dashboard

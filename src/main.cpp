@@ -94,37 +94,53 @@ namespace
         int32_t lastTemp = NOT_SET;
         uint32_t lastHum = NOT_SET;
         uint32_t lastPres = NOT_SET;
+        bool meteoAvailable = false;
 
         while (true)
         {
+            const bool meteoConnected = meteoHandler.getStatus() == meteo::Status::CONNECTED;
+
             int32_t temp = meteoHandler.getTempScaled();
-            if (temp != lastTemp)
-            {
-                lastTemp = temp;
-                int32_t intPart = temp / 10;
-                uint16_t fracPart = temp % 10;
-                log_.i("temp int part: %d", intPart);
-                log_.i("temp frac part: %d", fracPart);
-                screenHandler.updateValueField(dashboardHandles.temp, intPart, fracPart);
-            }
-
             uint32_t hum = meteoHandler.getHumScaled();
-            if (hum != lastHum)
-            {
-                lastHum = hum;
-                int32_t intPart = hum / 10;
-                uint16_t fracPart = hum % 10;
-                log_.i("hum int part: %d", intPart);
-                log_.i("hum frac part: %d", fracPart);
-                screenHandler.updateValueField(dashboardHandles.humid, intPart, fracPart);
-            }
-
             uint32_t pres = meteoHandler.getPresScaled();
-            if (pres != lastPres)
+
+            // Стан модуля змінився - перемальовуємо всю секцію.
+            if (meteoConnected != meteoAvailable)
             {
-                lastPres = pres;
-                log_.i("pres int part: %d", pres);
-                screenHandler.updateValueField(dashboardHandles.pres, pres, 0);
+                meteoAvailable = meteoConnected;
+                dashboard::updateMeteoSection(screenHandler, dashboardHandles,
+                                              temp / 10, temp % 10,
+                                              static_cast<int32_t>(hum / 10), hum % 10,
+                                              static_cast<int32_t>(pres), meteoAvailable);
+            }
+            else if (meteoAvailable)
+            {
+                if (temp != lastTemp)
+                {
+                    lastTemp = temp;
+                    int32_t intPart = temp / 10;
+                    uint16_t fracPart = temp % 10;
+                    log_.i("temp int part: %d", intPart);
+                    log_.i("temp frac part: %d", fracPart);
+                    screenHandler.updateValueField(dashboardHandles.temp, intPart, fracPart);
+                }
+
+                if (hum != lastHum)
+                {
+                    lastHum = hum;
+                    int32_t intPart = hum / 10;
+                    uint16_t fracPart = hum % 10;
+                    log_.i("hum int part: %d", intPart);
+                    log_.i("hum frac part: %d", fracPart);
+                    screenHandler.updateValueField(dashboardHandles.humid, intPart, fracPart);
+                }
+
+                if (pres != lastPres)
+                {
+                    lastPres = pres;
+                    log_.i("pres int part: %d", pres);
+                    screenHandler.updateValueField(dashboardHandles.pres, pres, 0);
+                }
             }
             screenHandler.sendUpdates();
 
@@ -214,19 +230,30 @@ namespace
     void updateLightValueOnScreenTask(void *pvParams)
     {
         uint32_t lastLightValue = 0;
+        bool lightAvailable = false;
         while (true)
         {
 
+            const bool lightConnected = lightHandler.getStatus() == light::Status::CONNECTED;
             uint32_t lightValue = lightHandler.getValue();
-            if (lightValue != lastLightValue)
+
+            // Стан модуля змінився - перемальовуємо секцію.
+            if (lightConnected != lightAvailable)
+            {
+                lightAvailable = lightConnected;
+                dashboard::updateLightSection(screenHandler, dashboardHandles, lightValue, lightAvailable);
+                // Без даних бар порожній.
+                screenHandler.updateValueBar(dashboardHandles.lightBar, lightAvailable ? lightValue : 0);
+                lastLightValue = lightValue;
+            }
+            else if (lightAvailable && lightValue != lastLightValue)
             {
                 log_.i("Light value update: %u", lightValue);
                 screenHandler.updateValueField(dashboardHandles.light, lightValue, 0);
                 screenHandler.updateValueBar(dashboardHandles.lightBar, lightValue);
-                screenHandler.sendUpdates();
-
                 lastLightValue = lightValue;
             }
+            screenHandler.sendUpdates();
             vTaskDelay(pdMS_TO_TICKS(lightConfig::refreshIntervalMs));
         }
     }

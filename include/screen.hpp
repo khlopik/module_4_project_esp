@@ -95,6 +95,14 @@ namespace screen
         BarScale scale = BarScale::LINEAR;
     };
 
+    // Вертикальне вирівнювання вмісту в межах його зони.
+    enum class VerticalAlign
+    {
+        TOP,
+        CENTER,
+        BOTTOM,
+    };
+
     struct TextFieldConfig
     {
         uint8_t startX = 0;
@@ -103,7 +111,13 @@ namespace screen
         // ширина запам'ятовує найширший зі зображених рядків.
         uint8_t maxWidth = 0;
         uint8_t gapWidth = 1;
+        // Висота зони, в межах якої вирівнюється текст по вертикалі.
+        uint8_t zoneHeight = 0;
+        // Ширина зони. Для DirectionFromX::CENTER центр береться від зони,
+        // а не від startX (який є точкою прив'язки для RIGHT та LEFT).
+        uint8_t zoneWidth = 0;
         DirectionFromX direction = DirectionFromX::RIGHT;
+        VerticalAlign verticalAlign = VerticalAlign::TOP;
     };
 
     using ValueHandle = uint8_t;
@@ -121,6 +135,9 @@ namespace screen
         uint8_t rectCount = 0;
         int32_t lastIntPart = 0;
         uint16_t lastFracPart = 0;
+        // Початок намальованої частини поля та її ширина - потрібні для очищення.
+        int16_t baseX = 0;
+        uint16_t drawnWidth = 0;
         bool hasValue = false;
         bool active = false;
     };
@@ -157,6 +174,9 @@ namespace screen
         void updateVirtualScreen(symbols::Rect rect, int16_t startX, uint8_t startY);
         // Очищає прямокутник на екрані: знімає всі пікселі у вказаній зоні.
         void clearRegion(int16_t startX, uint8_t startY, uint8_t width, uint8_t height);
+        // Очищає намальовану частину числового поля, не зачіпаючи сусідніх
+        // елементів (наприклад, статичних ліній поруч).
+        void clearValueField(ValueHandle handle);
         void clearScreen();
         void sendUpdates();
 

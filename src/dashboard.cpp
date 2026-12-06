@@ -14,6 +14,25 @@ namespace dashboard
         constexpr uint8_t DATE_SECTION_Y = 2;
         constexpr uint8_t DATE_SECTION_HEIGHT = 8;
 
+        // Зона meteo: три рядки по 16px кожен (температура, вологість, тиск).
+        // Текст "no meteo data" займає по одному слову в кожному рядку.
+        constexpr uint8_t METEO_SECTION_X = 9;
+        constexpr uint8_t METEO_SECTION_Y = 16;
+        constexpr uint8_t METEO_SECTION_HEIGHT = 16;
+        constexpr uint8_t METEO_SECTION_WIDTH = 50;
+
+        // Одиниці вимірювання (шрифт 6x8, висота 8px).
+        // "mm" стоїть праворуч від значення тиску, "lux" - під значенням
+        // освітленості, вирівнюванням по центру з ним.
+        constexpr uint8_t UNIT_Y = 56;
+        constexpr uint8_t PRESSURE_UNIT_X = 58;
+        constexpr uint8_t LIGHT_UNIT_X = 100;
+
+        // Секція світла: значення (y=48..56) та одиниця вимірювання (y=56..64).
+        // Обидва рядки центруються на LIGHT_UNIT_X.
+        constexpr uint8_t LIGHT_SECTION_X = 100;
+        constexpr uint8_t LIGHT_SECTION_Y = 48;
+
         void createStaticGraphics(screen::ScreenHandler &handler)
         {
             using namespace symbols;
@@ -26,8 +45,6 @@ namespace dashboard
             handler.updateVirtualScreen(getSymbolRect(Symbol::HUMIDITY_ICON), 0, 32);
             handler.updateVirtualScreen(getSymbolRect(Symbol::PERCENT), 63, 32);
             handler.updateVirtualScreen(getSymbolRect(Symbol::PRESSURE_ICON), 0, 48);
-            handler.updateVirtualScreen(getLetterRect(Letter::cyrM), 60, 53);
-            handler.updateVirtualScreen(getLetterRect(Letter::cyrM), 66, 53);
 
             // Світло: іконка, вертикальні лінії та горизонтальний відлік.
             handler.updateVirtualScreen(getSymbolRect(Symbol::LIGHTNESS_ICON), 95, 24);
@@ -77,7 +94,7 @@ namespace dashboard
             .showDecimals = true,
             .showSign = true,
             .decimalPlaces = meteoConfig::tempDecimalPlaces,
-            .maxWidth = 5,
+            .maxWidth = 0,
             .gapWidth = 1,
             .direction = screen::DirectionFromX::LEFT,
             .size = symbols::Size::LARGE,
@@ -92,10 +109,69 @@ namespace dashboard
         valueConfig.showDecimals = false;
         handles.pres = handler.createValueField(valueConfig);
 
+        // Текстові поля для індикації відсутності модуля meteo.
+        // Кожне слово вирівнюється по вертикалі у своїй зоні 16px, щоб
+        // слова стояли ближче один до одного.
+        screen::TextFieldConfig meteoTextConfig = {
+            .startX = METEO_SECTION_X,
+            .startY = METEO_SECTION_Y,
+            .maxWidth = 0,
+            .gapWidth = 1,
+            .zoneHeight = METEO_SECTION_HEIGHT,
+            .zoneWidth = METEO_SECTION_WIDTH,
+            .direction = screen::DirectionFromX::CENTER,
+            .verticalAlign = screen::VerticalAlign::BOTTOM,
+        };
+        handles.noMeteo = handler.createTextField(meteoTextConfig);
+
+        meteoTextConfig.startY = METEO_SECTION_Y + METEO_SECTION_HEIGHT;
+        meteoTextConfig.verticalAlign = screen::VerticalAlign::CENTER;
+        handles.meteoWord = handler.createTextField(meteoTextConfig);
+
+        meteoTextConfig.startY = METEO_SECTION_Y + 2 * METEO_SECTION_HEIGHT;
+        meteoTextConfig.verticalAlign = screen::VerticalAlign::TOP;
+        handles.meteoData = handler.createTextField(meteoTextConfig);
+
         valueConfig.startX = 100;
         valueConfig.direction = screen::DirectionFromX::CENTER;
         valueConfig.size = symbols::Size::SMALL;
         handles.light = handler.createValueField(valueConfig);
+
+        // Одиниці вимірювання: тиск та освітленість.
+        screen::TextFieldConfig unitConfig = {
+            .startX = PRESSURE_UNIT_X,
+            .startY = UNIT_Y,
+            .maxWidth = 0,
+            .gapWidth = 1,
+            .zoneHeight = symbols::font::CHAR_HEIGHT,
+            .zoneWidth = 0,
+            .direction = screen::DirectionFromX::RIGHT,
+            .verticalAlign = screen::VerticalAlign::TOP,
+        };
+        handles.pressureUnit = handler.createTextField(unitConfig);
+        handler.updateTextField(handles.pressureUnit, "mm");
+
+        unitConfig.startX = LIGHT_UNIT_X;
+        unitConfig.direction = screen::DirectionFromX::CENTER;
+        handles.lightUnit = handler.createTextField(unitConfig);
+        handler.updateTextField(handles.lightUnit, "lux");
+
+        // Текстові поля секції світла: "no" замість значення,
+        // "data" замість одиниці вимірювання.
+        screen::TextFieldConfig lightTextConfig = {
+            .startX = LIGHT_SECTION_X,
+            .startY = LIGHT_SECTION_Y,
+            .maxWidth = 0,
+            .gapWidth = 1,
+            .zoneHeight = symbols::font::CHAR_HEIGHT,
+            .zoneWidth = 0,
+            .direction = screen::DirectionFromX::CENTER,
+            .verticalAlign = screen::VerticalAlign::TOP,
+        };
+        handles.noLight = handler.createTextField(lightTextConfig);
+
+        lightTextConfig.startY = LIGHT_SECTION_Y + symbols::font::CHAR_HEIGHT;
+        handles.lightData = handler.createTextField(lightTextConfig);
 
         screen::ValueBarConfig barConfig = {
             .startX = 122,
@@ -134,8 +210,7 @@ namespace dashboard
             .gapWidth = 1,
             // Текст починається з лівого краю зони дати, тому напрямок RIGHT.
             .direction = screen::DirectionFromX::RIGHT,
-        };
-        handles.noRtc = handler.createTextField(noRtcConfig);
+        };        handles.noRtc = handler.createTextField(noRtcConfig);
 
         dateTimeValueConfig.startX = 75;
         handles.hours = handler.createValueField(dateTimeValueConfig);
@@ -167,5 +242,57 @@ namespace dashboard
         handler.updateValueField(handles.day, day, 0, true);
         handler.updateValueField(handles.month, month, 0, true);
         handler.updateValueField(handles.year, year, 0, true);
+    }
+
+    void updateMeteoSection(screen::ScreenHandler &handler, Handles &handles,
+                            int32_t tempIntPart, uint16_t tempFracPart,
+                            int32_t humidIntPart, uint16_t humidFracPart,
+                            int32_t presIntPart, bool meteoAvailable)
+    {
+        if (!meteoAvailable)
+        {
+            // Очищаємо тільки намальовані значення, щоб не зачепити іконки
+            // та одиниці вимірювання поруч.
+            handler.clearValueField(handles.temp);
+            handler.clearValueField(handles.humid);
+            handler.clearValueField(handles.pres);
+            handler.updateTextField(handles.noMeteo, "no");
+            handler.updateTextField(handles.meteoWord, "meteo");
+            handler.updateTextField(handles.meteoData, "data");
+            return;
+        }
+
+        // Модуль знову доступний: прибираємо повідомлення та повертаємо значення.
+        handler.updateTextField(handles.noMeteo, "");
+        handler.updateTextField(handles.meteoWord, "");
+        handler.updateTextField(handles.meteoData, "");
+        handler.updateValueField(handles.temp, tempIntPart, tempFracPart, true);
+        handler.updateValueField(handles.humid, humidIntPart, humidFracPart, true);
+        handler.updateValueField(handles.pres, presIntPart, 0, true);
+    }
+
+    void updateLightSection(screen::ScreenHandler &handler, Handles &handles,
+                            uint32_t lightValue, bool lightAvailable)
+    {
+        if (!lightAvailable)
+        {
+            // Очищаємо тільки намальоване значення, щоб не зачепити статичні
+            // лінії бару поруч.
+            handler.clearValueField(handles.light);
+            handler.updateTextField(handles.noLight, "no");
+            // "lux" і "data" займають той самий рядок, тому одиницю вимірювання
+            // прибираємо першою - інакше її очищення з'їсть частину "data".
+            handler.updateTextField(handles.lightUnit, "");
+            handler.updateTextField(handles.lightData, "data");
+            return;
+        }
+
+        // Модуль знову доступний: прибираємо повідомлення та повертаємо значення.
+        handler.updateTextField(handles.noLight, "");
+        // "data" та "lux" займають той самий рядок: спершу прибираємо "data",
+        // інакше очищення "lux" з'їсть його залишки.
+        handler.updateTextField(handles.lightData, "");
+        handler.updateTextField(handles.lightUnit, "lux");
+        handler.updateValueField(handles.light, static_cast<int32_t>(lightValue), 0, true);
     }
 } // namespace dashboard

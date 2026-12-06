@@ -45,7 +45,6 @@ namespace symbols
     enum class Letter
     {
         C,
-        cyrM,
     };
 
     namespace symbol
@@ -454,32 +453,7 @@ namespace symbols
             };
         }
 
-        namespace lower
-        {
-            constexpr uint8_t cyrM[] = {
-                0xF0,
-                0xE0,
-                0x00,
-                0xE0,
-                0xF0,
-                0x00,
-                0x01,
-                0x00,
-                0x01,
-                0x00,
-                0x01,
-                0x00,
-            };
-            inline constexpr Rect cyrMRect = {
-                .width = 6,
-                .height = 16,
-                .data = cyrM,
-                .mask = nullptr,
-            };
-        }
-
     } // letter
-
     inline Rect getDigitRect(uint8_t digit, Size size = Size::LARGE)
     {
         using namespace digit;
@@ -544,9 +518,7 @@ namespace symbols
         {
         case Letter::C:
             return upper::cRect;
-        case Letter::cyrM:
-            return lower::cyrMRect;
-        default:
+            default:
             return {};
         }
     }

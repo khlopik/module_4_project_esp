@@ -392,7 +392,30 @@ namespace screen
         }
         else if (slot.config.direction == DirectionFromX::CENTER)
         {
-            baseX = static_cast<int16_t>(slot.config.startX) - static_cast<int16_t>(maxW / 2);
+            // Центр береться від зони, якщо вона задана, інакше від startX.
+            const int16_t anchor = (slot.config.zoneWidth > 0)
+                                       ? static_cast<int16_t>(slot.config.startX + slot.config.zoneWidth / 2)
+                                       : slot.config.startX;
+            baseX = static_cast<int16_t>(anchor) - static_cast<int16_t>(maxW / 2);
+        }
+
+        // Вертикальне вирівнювання в межах зони.
+        uint8_t textY = slot.config.startY;
+        if (slot.config.zoneHeight > font::CHAR_HEIGHT)
+        {
+            const uint8_t freeHeight = static_cast<uint8_t>(slot.config.zoneHeight - font::CHAR_HEIGHT);
+            switch (slot.config.verticalAlign)
+            {
+            case VerticalAlign::TOP:
+                textY = slot.config.startY;
+                break;
+            case VerticalAlign::CENTER:
+                textY = static_cast<uint8_t>(slot.config.startY + freeHeight / 2);
+                break;
+            case VerticalAlign::BOTTOM:
+                textY = static_cast<uint8_t>(slot.config.startY + freeHeight);
+                break;
+            }
         }
 
         // Розподіл вільного місця: RIGHT - праворуч, LEFT - ліворуч, CENTER - порівну.
@@ -416,13 +439,15 @@ namespace screen
         }
 
         // Очищення ділянки. Проміжки порожні, тому це те саме, що малювання нулями.
+        // Очищаємо на textY, а не на startY: текст може бути зміщений
+        // вертикальним вирівнюванням всередині своєї зони.
         uint8_t clearBuf[CLEAR_CHUNK_WIDTH * MAX_GAP_BYTES];
         auto clearSpan = [&](int16_t x, uint16_t width)
         {
             while (width > 0)
             {
                 const uint8_t chunk = (width > CLEAR_CHUNK_WIDTH) ? CLEAR_CHUNK_WIDTH : static_cast<uint8_t>(width);
-                updateVirtualScreen(symbols::getVGapRect(clearBuf, chunk, font::CHAR_HEIGHT), x, slot.config.startY);
+                updateVirtualScreen(symbols::getVGapRect(clearBuf, chunk, font::CHAR_HEIGHT), x, textY);
                 x = static_cast<int16_t>(x + chunk);
                 width -= chunk;
             }
@@ -434,6 +459,12 @@ namespace screen
         }
 
         int16_t currentX = baseX + static_cast<int16_t>(leftPad);
+
+        // Очищаємо старий текст перед малюванням нового: коли текст порожній,
+        // цикл нижче не виконається жодного разу, тож попередні символи
+        // інакше лишилися б на екрані.
+        clearSpan(currentX, contentWidth);
+
         for (uint8_t i = 0; i < slot.textLength; ++i)
         {
             const int8_t glyph = font::glyphIndex(slot.text[i]);
@@ -445,7 +476,7 @@ namespace screen
                     .data = font::chars6x8[glyph],
                     .mask = nullptr,
                 };
-                updateVirtualScreen(charRect, currentX, slot.config.startY);
+                updateVirtualScreen(charRect, currentX, textY);
             }
             currentX = static_cast<int16_t>(currentX + charWidth);
 
@@ -569,6 +600,44 @@ namespace screen
         if (rightPad > 0)
         {
             clearSpan(currentX, rightPad);
+        }
+
+        // Запам'ятовуємо намальовану частину, щоб потім можна було очистити
+        // саме її, не зачіпаючи сусідні елементи.
+        slot.baseX = baseX;
+        slot.drawnWidth = maxW;
+    }
+
+    void ScreenHandler::clearValueField(ValueHandle handle)
+    {
+        if (handle >= MAX_VALUE_FIELDS)
+        {
+            log_.e("Invalid handle: %d", handle);
+            return;
+        }
+
+        ValueFieldSlot &slot = slots_[handle];
+        if (!slot.active)
+        {
+            log_.e("Slot %d is not active!", handle);
+            return;
+        }
+
+        if (slot.drawnWidth == 0)
+        {
+            return;
+        }
+
+        const uint8_t gapSize = (slot.config.size == symbols::Size::SMALL) ? 8 : 16;
+        uint8_t clearBuf[CLEAR_CHUNK_WIDTH * MAX_GAP_BYTES];
+        int16_t x = slot.baseX;
+        uint16_t width = slot.drawnWidth;
+        while (width > 0)
+        {
+            const uint8_t chunk = (width > CLEAR_CHUNK_WIDTH) ? CLEAR_CHUNK_WIDTH : static_cast<uint8_t>(width);
+            updateVirtualScreen(symbols::getVGapRect(clearBuf, chunk, gapSize), x, slot.config.startY);
+            x = static_cast<int16_t>(x + chunk);
+            width -= chunk;
         }
     }
 

@@ -22,16 +22,13 @@ namespace light
         ret = i2c_master_bus_add_device(i2cHandler_->getMasterBus(), &devConfig, &devHandle_);
         if (ret != ESP_OK)
         {
-            log_.e("Initialization has failed!");
+            log_.e("Initialization has been failed!");
             return;
         }
-        else
-        {
-            log_.i("Initialization successful");
-        }
 
-        startContinuousMeasurement();
-        vTaskDelay(pdMS_TO_TICKS(200)); // wait for the first measurement to be done
+        // Задача створюється завжди, навіть якщо модуль зараз не підключено:
+        // вона періодично намагається ініціалізувати датчик, щоб модуль можна
+        // було підключити без перезавантаження пристрою.
         if (xTaskCreate(updateValueTask, "Update Light Value", 2048, this, 3, NULL) != pdTRUE)
         {
             log_.e("Failed to create update value task!");
@@ -39,12 +36,12 @@ namespace light
         }
     }
 
-    void LightHandler::sendCommand(uint8_t cmd)
+    bool LightHandler::sendCommand(uint8_t cmd)
     {
         if (!devHandle_)
         {
             log_.e("The light sensor device has not been initialized!");
-            return;
+            return false;
         }
 
         uint8_t commands[1] = {cmd};
@@ -54,12 +51,28 @@ namespace light
         if (ret != ESP_OK)
         {
             log_.e("Sending command has been failed!");
+            return false;
         }
+        return true;
     }
 
-    void LightHandler::startContinuousMeasurement()
+    bool LightHandler::initializeSensor()
     {
-        sendCommand(light::cmd::CONTINUOUS_HIGH_RES_MODE);
+        // Вмикаємо датчик та запускаємо безперервне вимірювання.
+        if (!sendCommand(light::cmd::POWER_ON))
+        {
+            return false;
+        }
+        if (!sendCommand(light::cmd::CONTINUOUS_HIGH_RES_MODE))
+        {
+            return false;
+        }
+
+        // Чекаємо на перше вимірювання. Затримка потрібна лише після
+        // успішного вмикання датчика, тому при невдалих спробах ми
+        // повертаємось вище і не чекаємо.
+        vTaskDelay(pdMS_TO_TICKS(200));
+        return true;
     }
 
     void LightHandler::updateValueTask(void *pvParams)
@@ -74,15 +87,47 @@ namespace light
 
     void LightHandler::updateValueLoop()
     {
+        bool initialized = false;
+
         while (true)
         {
+            if (!initialized)
+            {
+                // Датчик ще не налаштовано: намагаємось зробити це, поки
+                // модуль не з'явиться на шині.
+                initialized = initializeSensor();
+                if (!initialized)
+                {
+                    status_ = Status::DISCONNECTED;
+                    vTaskDelay(pdMS_TO_TICKS(INIT_RETRY_INTERVAL_MS));
+                    continue;
+                }
+                log_.i("Light sensor module has been initialized");
+            }
+
             uint8_t data[2] = {0};
             esp_err_t ret = i2cHandler_->receive(devHandle_, data, sizeof(data), I2C_TIMEOUT);
             if (ret != ESP_OK)
             {
                 log_.e("Failed to send read request!");
+                ++errorCount_;
+                if (errorCount_ >= MAX_ERROR_COUNT && status_ != Status::DISCONNECTED)
+                {
+                    status_ = Status::DISCONNECTED;
+                    // Модуль відпав - скидаємо прапорець ініціалізації, щоб
+                    // при його поверненні ми знову перезапустили вимірювання.
+                    initialized = false;
+                    log_.e("Light sensor module is not responding");
+                }
                 vTaskDelay(pdMS_TO_TICKS(lightConfig::refreshIntervalMs));
                 continue;
+            }
+
+            errorCount_ = 0;
+            if (status_ != Status::CONNECTED)
+            {
+                status_ = Status::CONNECTED;
+                log_.i("Light sensor module has been connected");
             }
 
             log_.i("Received data: 0x%02X 0x%02X", data[0], data[1]);
@@ -97,5 +142,10 @@ namespace light
     uint32_t LightHandler::getValue() const
     {
         return value_;
+    }
+
+    Status LightHandler::getStatus() const
+    {
+        return status_;
     }
 }
