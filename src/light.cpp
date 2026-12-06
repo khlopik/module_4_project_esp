@@ -1,9 +1,9 @@
-#include "bh1750.hpp"
+#include "light.hpp"
 #include "config.hpp"
 
-namespace bh1750
+namespace light
 {
-    void BH1750Handler::init(i2c::I2CHandler *i2cHandler)
+    void LightHandler::init(i2c::I2CHandler *i2cHandler)
     {
         log_.i("== init() ==");
         i2cHandler_ = i2cHandler;
@@ -39,32 +39,32 @@ namespace bh1750
         }
     }
 
-    void BH1750Handler::sendCommand(uint8_t cmd)
+    void LightHandler::sendCommand(uint8_t cmd)
     {
         if (!devHandle_)
         {
-            log_.e("The sdd1306 device has not been initialized!");
+            log_.e("The light sensor device has not been initialized!");
             return;
         }
 
         uint8_t commands[1] = {cmd};
 
         esp_err_t ret;
-        ret = i2cHandler_->transmit(devHandle_, commands, sizeof(commands), TIMEOUT);
+        ret = i2cHandler_->transmit(devHandle_, commands, sizeof(commands), I2C_TIMEOUT);
         if (ret != ESP_OK)
         {
             log_.e("Sending command has been failed!");
         }
     }
 
-    void BH1750Handler::startContinuousMeasurement()
+    void LightHandler::startContinuousMeasurement()
     {
-        sendCommand(bh1750::cmd::CONTINUOUS_HIGH_RES_MODE);
+        sendCommand(light::cmd::CONTINUOUS_HIGH_RES_MODE);
     }
 
-    void BH1750Handler::updateValueTask(void *pvParams)
+    void LightHandler::updateValueTask(void *pvParams)
     {
-        BH1750Handler *handler = static_cast<BH1750Handler *>(pvParams);
+        LightHandler *handler = static_cast<LightHandler *>(pvParams);
         if (handler)
         {
             handler->updateValueLoop();
@@ -72,12 +72,12 @@ namespace bh1750
         vTaskDelete(NULL);
     }
 
-    void BH1750Handler::updateValueLoop()
+    void LightHandler::updateValueLoop()
     {
         while (true)
         {
             uint8_t data[2] = {0};
-            esp_err_t ret = i2cHandler_->receive(devHandle_, data, sizeof(data), TIMEOUT);
+            esp_err_t ret = i2cHandler_->receive(devHandle_, data, sizeof(data), I2C_TIMEOUT);
             if (ret != ESP_OK)
             {
                 log_.e("Failed to send read request!");
@@ -94,7 +94,7 @@ namespace bh1750
         }
     }
 
-    uint32_t BH1750Handler::getValue() const
+    uint32_t LightHandler::getValue() const
     {
         return value_;
     }

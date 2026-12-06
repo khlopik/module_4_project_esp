@@ -24,7 +24,7 @@ namespace
 
 } // namespace
 
-namespace ssd1306
+namespace screen
 {
     enum class DATA_COMMAND
     {
@@ -120,7 +120,7 @@ namespace ssd1306
         bool active = false;
     };
 
-    class SSD1306Handler
+    class ScreenHandler
     {
     public:
         void init(i2c::I2CHandler *i2cHandler);
@@ -193,6 +193,6 @@ namespace ssd1306
         void addFracPartToValueFieldSlot(ValueFieldSlot &slot, int16_t fracPart);
         uint8_t calculateBarFillHeight(const ValueBarConfig &config, uint32_t value) const;
         void applyValueBarToVirtualScreen(ValueBarSlot &slot);
-        logger::Logger log_{"SSD1306", logger::LogLevel::ERRORS};
+        logger::Logger log_{"SCREEN", logger::LogLevel::ERRORS};
     };
-} // sdd1306
+} // screen

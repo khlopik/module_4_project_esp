@@ -1,10 +1,9 @@
 #pragma once
 
-#include "freertos/FreeRTOS.h"
 #include "i2c.hpp"
 #include "logger.hpp"
 
-namespace bh1750
+namespace light
 {
     namespace cmd
     {
@@ -19,7 +18,7 @@ namespace bh1750
         constexpr uint8_t ONE_TIME_LOW_RES_MODE = 0x23;
     }
 
-    class BH1750Handler
+    class LightHandler
     {
     public:
         void init(i2c::I2CHandler *i2cHandler);
@@ -31,12 +30,11 @@ namespace bh1750
 
 
     private:
-        // Таймаут I2C-операцій у мілісекундах (як очікує драйвер i2c_master).
-        static constexpr int TIMEOUT = 500;
+        static constexpr int I2C_TIMEOUT = 500;
 
         i2c::I2CHandler *i2cHandler_ = nullptr;
         i2c_master_dev_handle_t devHandle_ = nullptr;
         uint32_t value_ = 0;
-        logger::Logger log_{"BH1750", logger::LogLevel::ERRORS};
+        logger::Logger log_{"LIGHT", logger::LogLevel::ERRORS};
     };
 }

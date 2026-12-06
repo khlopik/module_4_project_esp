@@ -6,9 +6,9 @@
 #include "esp_log.h"
 #include "config.hpp"
 #include "i2c.hpp"
-#include "ssd1306.hpp"
+#include "screen.hpp"
 #include "meteo.hpp"
-#include "bh1750.hpp"
+#include "light.hpp"
 #include "rtc.hpp"
 #include "freertos/FreeRTOS.h"
 #include <time.h>
@@ -18,7 +18,7 @@
 
 namespace
 {
-    inline logger::Logger log_{"SSD1306", logger::LogLevel::ERRORS};
+    inline logger::Logger log_{"SCREEN", logger::LogLevel::ERRORS};
 
     button::ButtonHandler buttonHandler;
     led::LedHandler ledHandle;
@@ -29,24 +29,24 @@ namespace
         .pressureDecimalPlaces = 0,
     };
     meteo::MeteoHandler meteoHandler;
-    bh1750::BH1750Handler bh1750Handler;
+    light::LightHandler lightHandler;
     i2c::I2CHandler i2cHandler;
     rtc::RTCHandler rtcHandler;
-    ssd1306::SSD1306Handler ssd1306Handler;
+    screen::ScreenHandler screenHandler;
 
     struct ScreenValueHandles
     {
-        ssd1306::ValueHandle temp;
-        ssd1306::ValueHandle humid;
-        ssd1306::ValueHandle pres;
-        ssd1306::ValueHandle light;
-        ssd1306::ValueHandle lightBar;
-        ssd1306::ValueHandle day;
-        ssd1306::ValueHandle month;
-        ssd1306::ValueHandle year;
-        ssd1306::ValueHandle hours;
-        ssd1306::ValueHandle minutes;
-        ssd1306::ValueHandle seconds;
+        screen::ValueHandle temp;
+        screen::ValueHandle humid;
+        screen::ValueHandle pres;
+        screen::ValueHandle light;
+        screen::ValueHandle lightBar;
+        screen::ValueHandle day;
+        screen::ValueHandle month;
+        screen::ValueHandle year;
+        screen::ValueHandle hours;
+        screen::ValueHandle minutes;
+        screen::ValueHandle seconds;
     };
     ScreenValueHandles screenHandles;
     console::ConsoleHandler consoleHandler;
@@ -118,7 +118,7 @@ namespace
                 uint16_t fracPart = temp % 10;
                 log_.i("temp int part: %d", intPart);
                 log_.i("temp frac part: %d", fracPart);
-                ssd1306Handler.updateValueField(screenHandles.temp, intPart, fracPart);
+                screenHandler.updateValueField(screenHandles.temp, intPart, fracPart);
             }
 
             uint32_t hum = meteoHandler.getHumScaled();
@@ -129,7 +129,7 @@ namespace
                 uint16_t fracPart = hum % 10;
                 log_.i("hum int part: %d", intPart);
                 log_.i("hum frac part: %d", fracPart);
-                ssd1306Handler.updateValueField(screenHandles.humid, intPart, fracPart);
+                screenHandler.updateValueField(screenHandles.humid, intPart, fracPart);
             }
 
             uint32_t pres = meteoHandler.getPresScaled();
@@ -137,9 +137,9 @@ namespace
             {
                 lastPres = pres;
                 log_.i("pres int part: %d", pres);
-                ssd1306Handler.updateValueField(screenHandles.pres, pres, 0);
+                screenHandler.updateValueField(screenHandles.pres, pres, 0);
             }
-            ssd1306Handler.sendUpdates();
+            screenHandler.sendUpdates();
 
             vTaskDelay(pdMS_TO_TICKS(1000));
         }
@@ -168,47 +168,47 @@ namespace
             if (timeInfo.tm_mday != currentValue.day || isFirstRun)
             {
                 currentValue.day = static_cast<uint8_t>(timeInfo.tm_mday);
-                ssd1306Handler.updateValueField(screenHandles.day, currentValue.day, 0);
+                screenHandler.updateValueField(screenHandles.day, currentValue.day, 0);
             }
 
             if (timeInfo.tm_mon + 1 != currentValue.month || isFirstRun)
             {
                 currentValue.month = static_cast<uint8_t>(timeInfo.tm_mon + 1);
-                ssd1306Handler.updateValueField(screenHandles.month, currentValue.month, 0);
+                screenHandler.updateValueField(screenHandles.month, currentValue.month, 0);
             }
 
             if (timeInfo.tm_year - 100 != currentValue.year || isFirstRun)
             {
                 currentValue.year = static_cast<uint8_t>(timeInfo.tm_year - 100);
-                ssd1306Handler.updateValueField(screenHandles.year, currentValue.year, 0);
+                screenHandler.updateValueField(screenHandles.year, currentValue.year, 0);
             }
 
             if (timeInfo.tm_hour != currentValue.hours || isFirstRun)
             {
                 currentValue.hours = static_cast<uint8_t>(timeInfo.tm_hour);
-                ssd1306Handler.updateValueField(screenHandles.hours, currentValue.hours, 0);
+                screenHandler.updateValueField(screenHandles.hours, currentValue.hours, 0);
             }
 
             if (timeInfo.tm_min != currentValue.minutes || isFirstRun)
             {
                 currentValue.minutes = static_cast<uint8_t>(timeInfo.tm_min);
-                ssd1306Handler.updateValueField(screenHandles.minutes, currentValue.minutes, 0);
+                screenHandler.updateValueField(screenHandles.minutes, currentValue.minutes, 0);
             }
 
             if (timeInfo.tm_sec != currentValue.seconds || isFirstRun)
             {
                 currentValue.seconds = static_cast<uint8_t>(timeInfo.tm_sec);
-                ssd1306Handler.updateValueField(screenHandles.seconds, currentValue.seconds, 0);
+                screenHandler.updateValueField(screenHandles.seconds, currentValue.seconds, 0);
             }
             isFirstRun = true;
-            ssd1306Handler.sendUpdates();
+            screenHandler.sendUpdates();
             vTaskDelay(pdMS_TO_TICKS(1000));
         }
     }
 
     void initScreenValues()
     {
-        ssd1306::ValueFieldConfig valueConfig = {
+        screen::ValueFieldConfig valueConfig = {
             .startX = 55,
             .startY = 16,
             .showDecimals = true,
@@ -216,37 +216,37 @@ namespace
             .decimalPlaces = meteoConfig::tempDecimalPlaces,
             .maxWidth = 5,
             .gapWidth = 1,
-            .direction = ssd1306::DirectionFromX::LEFT,
+            .direction = screen::DirectionFromX::LEFT,
             .size = symbols::Size::LARGE,
         };
-        screenHandles.temp = ssd1306Handler.createValueField(valueConfig);
+        screenHandles.temp = screenHandler.createValueField(valueConfig);
 
         valueConfig.startY = 32;
         valueConfig.showSign = false;
-        screenHandles.humid = ssd1306Handler.createValueField(valueConfig);
+        screenHandles.humid = screenHandler.createValueField(valueConfig);
 
         valueConfig.startY = 48;
         valueConfig.showDecimals = false;
-        screenHandles.pres = ssd1306Handler.createValueField(valueConfig);
+        screenHandles.pres = screenHandler.createValueField(valueConfig);
 
         valueConfig.startX = 100;
-        valueConfig.direction = ssd1306::DirectionFromX::CENTER;
+        valueConfig.direction = screen::DirectionFromX::CENTER;
         valueConfig.size = symbols::Size::SMALL;
-        screenHandles.light = ssd1306Handler.createValueField(valueConfig);
+        screenHandles.light = screenHandler.createValueField(valueConfig);
 
-        ssd1306::ValueBarConfig barConfig = {
+        screen::ValueBarConfig barConfig = {
             .startX = 122,
             .startY = 61,
             .width = 2,
             .height = 43,
             .minValue = 0,
             .maxValue = 100000,
-            .direction = ssd1306::DirectionFromY::UP,
-            .scale = ssd1306::BarScale::LOGARITHMIC,
+            .direction = screen::DirectionFromY::UP,
+            .scale = screen::BarScale::LOGARITHMIC,
         };
-        screenHandles.lightBar = ssd1306Handler.createValueBar(barConfig);
+        screenHandles.lightBar = screenHandler.createValueBar(barConfig);
 
-        ssd1306::ValueFieldConfig dateTimeValueConfig = {
+        screen::ValueFieldConfig dateTimeValueConfig = {
             .startX = 0,
             .startY = 2,
             .showDecimals = false,
@@ -255,20 +255,20 @@ namespace
             .intDigits = 2,
             .maxWidth = 0,
             .gapWidth = 1,
-            .direction = ssd1306::DirectionFromX::RIGHT,
+            .direction = screen::DirectionFromX::RIGHT,
             .size = symbols::Size::SMALL,
         };
-        screenHandles.day = ssd1306Handler.createValueField(dateTimeValueConfig);
+        screenHandles.day = screenHandler.createValueField(dateTimeValueConfig);
         dateTimeValueConfig.startX = 20;
-        screenHandles.month = ssd1306Handler.createValueField(dateTimeValueConfig);
+        screenHandles.month = screenHandler.createValueField(dateTimeValueConfig);
         dateTimeValueConfig.startX = 40;
-        screenHandles.year = ssd1306Handler.createValueField(dateTimeValueConfig);
+        screenHandles.year = screenHandler.createValueField(dateTimeValueConfig);
         dateTimeValueConfig.startX = 75;
-        screenHandles.hours = ssd1306Handler.createValueField(dateTimeValueConfig);
+        screenHandles.hours = screenHandler.createValueField(dateTimeValueConfig);
         dateTimeValueConfig.startX = 95;
-        screenHandles.minutes = ssd1306Handler.createValueField(dateTimeValueConfig);
+        screenHandles.minutes = screenHandler.createValueField(dateTimeValueConfig);
         dateTimeValueConfig.startX = 115;
-        screenHandles.seconds = ssd1306Handler.createValueField(dateTimeValueConfig);
+        screenHandles.seconds = screenHandler.createValueField(dateTimeValueConfig);
     }
 
     void updateLightValueOnScreenTask(void *pvParams)
@@ -277,13 +277,13 @@ namespace
         while (true)
         {
 
-            uint32_t lightValue = bh1750Handler.getValue();
+            uint32_t lightValue = lightHandler.getValue();
             if (lightValue != lastLightValue)
             {
                 log_.i("Light value update: %u", lightValue);
-                ssd1306Handler.updateValueField(screenHandles.light, lightValue, 0);
-                ssd1306Handler.updateValueBar(screenHandles.lightBar, lightValue);
-                ssd1306Handler.sendUpdates();
+                screenHandler.updateValueField(screenHandles.light, lightValue, 0);
+                screenHandler.updateValueBar(screenHandles.lightBar, lightValue);
+                screenHandler.sendUpdates();
 
                 lastLightValue = lightValue;
             }
@@ -349,16 +349,16 @@ void setup()
     uartHandler.setCallback(&onSTMCommand);
     i2cHandler.scan();
 
-    ssd1306Handler.init(&i2cHandler);
-    ssd1306Handler.createMeteoScreen();
-    ssd1306Handler.createLightScreen();
-    ssd1306Handler.createDateTimeScreen();
-    ssd1306Handler.sendUpdates();
+    screenHandler.init(&i2cHandler);
+    screenHandler.createMeteoScreen();
+    screenHandler.createLightScreen();
+    screenHandler.createDateTimeScreen();
+    screenHandler.sendUpdates();
     initScreenValues();
 
     meteoHandler.init(&i2cHandler, meteoHandlerConfig);
 
-    bh1750Handler.init(&i2cHandler);
+    lightHandler.init(&i2cHandler);
     rtcHandler.init(&i2cHandler);
 
     consoleHandler.init();

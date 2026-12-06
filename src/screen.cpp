@@ -1,4 +1,4 @@
-#include "ssd1306.hpp"
+#include "screen.hpp"
 #include "config.hpp"
 #include <cstring>
 #include "freertos/FreeRTOS.h"
@@ -10,9 +10,9 @@
 #include "logger.hpp"
 
 // https://cdn-shop.adafruit.com/datasheets/SSD1306.pdf
-namespace ssd1306
+namespace screen
 {
-    void SSD1306Handler::init(i2c::I2CHandler *i2cHandler)
+    void ScreenHandler::init(i2c::I2CHandler *i2cHandler)
     {
         i2cHandler_ = i2cHandler;
         if (!i2cHandler_)
@@ -55,7 +55,7 @@ namespace ssd1306
         sendCommand({CMD_DISPLAY_ON});
     }
 
-    void SSD1306Handler::createMeteoScreen()
+    void ScreenHandler::createMeteoScreen()
     {
         using namespace symbols;
         updateVirtualScreen(getSymbolRect(Symbol::TEMPERATURE_ICON), 1, 17);
@@ -69,7 +69,7 @@ namespace ssd1306
         updateVirtualScreen(getLetterRect(Letter::cyrM), 66, 53);
     }
 
-    void SSD1306Handler::createLightScreen()
+    void ScreenHandler::createLightScreen()
     {
         using namespace symbols;
         updateVirtualScreen(getSymbolRect(Symbol::LIGHTNESS_ICON), 95, 24);
@@ -92,7 +92,7 @@ namespace ssd1306
         updateVirtualScreen(hLineRect, 118, 56);
     }
 
-    void SSD1306Handler::createDateTimeScreen()
+    void ScreenHandler::createDateTimeScreen()
     {
         uint8_t hLineBuff[128];
         updateVirtualScreen(symbols::getHLineRect(hLineBuff, 128, 1, 6), 0, 8);
@@ -105,7 +105,7 @@ namespace ssd1306
         updateVirtualScreen(getSymbolRect(Symbol::COLON, Size::SMALL), 109, 2);
     }
 
-    esp_err_t SSD1306Handler::sendCommand(std::initializer_list<uint8_t> bytes)
+    esp_err_t ScreenHandler::sendCommand(std::initializer_list<uint8_t> bytes)
     {
         if (!devHandle_)
         {
@@ -135,7 +135,7 @@ namespace ssd1306
         return ret;
     }
 
-    ValueHandle SSD1306Handler::createValueField(ValueFieldConfig &config)
+    ValueHandle ScreenHandler::createValueField(ValueFieldConfig &config)
     {
         log_.i("== createValueField() ==");
         for (uint8_t i = 0; i < MAX_VALUE_FIELDS; ++i)
@@ -151,7 +151,7 @@ namespace ssd1306
         return NOT_SET;
     }
 
-    ValueHandle SSD1306Handler::createValueBar(ValueBarConfig &config)
+    ValueHandle ScreenHandler::createValueBar(ValueBarConfig &config)
     {
         log_.i("== createValueBar() ==");
         for (uint8_t i = 0; i < MAX_VALUE_BARS; ++i)
@@ -170,7 +170,7 @@ namespace ssd1306
         return NOT_SET;
     }
 
-    void SSD1306Handler::updateValueField(ValueHandle handle, int32_t intPart, uint16_t fracPart)
+    void ScreenHandler::updateValueField(ValueHandle handle, int32_t intPart, uint16_t fracPart)
     {
         log_.i("== updateValueField() ==");
         if (handle >= MAX_VALUE_FIELDS)
@@ -199,7 +199,7 @@ namespace ssd1306
         applyValueFieldToVirtualScreen(slot);
     }
 
-    void SSD1306Handler::updateValueBar(ValueHandle handle, uint32_t value)
+    void ScreenHandler::updateValueBar(ValueHandle handle, uint32_t value)
     {
         log_.i("== updateValueBar() ==");
         if (handle >= MAX_VALUE_BARS)
@@ -237,7 +237,7 @@ namespace ssd1306
         applyValueBarToVirtualScreen(slot);
     }
 
-    uint8_t SSD1306Handler::calculateBarFillHeight(const ValueBarConfig &config, uint32_t value) const
+    uint8_t ScreenHandler::calculateBarFillHeight(const ValueBarConfig &config, uint32_t value) const
     {
         if (config.height == 0 || config.maxValue <= config.minValue)
         {
@@ -278,7 +278,7 @@ namespace ssd1306
         return static_cast<uint8_t>(fillHeight);
     }
 
-    void SSD1306Handler::applyValueBarToVirtualScreen(ValueBarSlot &slot)
+    void ScreenHandler::applyValueBarToVirtualScreen(ValueBarSlot &slot)
     {
         const ValueBarConfig &config = slot.config;
         if (config.width == 0 || config.height == 0)
@@ -341,7 +341,7 @@ namespace ssd1306
         slot.config.maxHeight = newFillHeight;
     }
 
-    void SSD1306Handler::applyValueFieldToVirtualScreen(ValueFieldSlot &slot)
+    void ScreenHandler::applyValueFieldToVirtualScreen(ValueFieldSlot &slot)
     {
         using namespace symbols;
         log_.i("== applyValueFieldToVirtualScreen() ==");
@@ -451,7 +451,7 @@ namespace ssd1306
         }
     }
 
-    void SSD1306Handler::addIntPartToValueFieldSlot(ValueFieldSlot &slot, int32_t intPart)
+    void ScreenHandler::addIntPartToValueFieldSlot(ValueFieldSlot &slot, int32_t intPart)
     {
         uint32_t currentDigit = std::abs(intPart);
         uint8_t digits[10];
@@ -479,7 +479,7 @@ namespace ssd1306
         }
     }
 
-    void SSD1306Handler::addFracPartToValueFieldSlot(ValueFieldSlot &slot, int16_t fracPart)
+    void ScreenHandler::addFracPartToValueFieldSlot(ValueFieldSlot &slot, int16_t fracPart)
     {
         uint16_t currentDigit = fracPart;
         uint8_t digits[10];
@@ -497,7 +497,7 @@ namespace ssd1306
         }
     }
 
-    void SSD1306Handler::updateVirtualScreen(symbols::Rect rect, int16_t startX, uint8_t startY)
+    void ScreenHandler::updateVirtualScreen(symbols::Rect rect, int16_t startX, uint8_t startY)
     {
         log_.i("== updateVirtualScreen() ==");
         if (rect.data == nullptr || rect.width == 0 || rect.height == 0)
@@ -609,7 +609,7 @@ namespace ssd1306
         }
     }
 
-    void SSD1306Handler::clearScreen()
+    void ScreenHandler::clearScreen()
     {
         log_.i("== clearScreen() ==");
         if (sendCommand({0x20, 0x00}) != ESP_OK ||
@@ -631,7 +631,7 @@ namespace ssd1306
         }
     }
 
-    void SSD1306Handler::compareChanges()
+    void ScreenHandler::compareChanges()
     {
         log_.i("== compareChanges() ==");
         isDirty_ = false;
@@ -674,7 +674,7 @@ namespace ssd1306
         log_.i("Last dirty column: %d", lastDirtyCol_);
     }
 
-    void SSD1306Handler::generateRangesToUpdate(EditRange *ranges, uint8_t *count)
+    void ScreenHandler::generateRangesToUpdate(EditRange *ranges, uint8_t *count)
     {
         log_.i("== generateRangesToUpdate() ==");
         if (ranges == nullptr || count == nullptr)
@@ -786,7 +786,7 @@ namespace ssd1306
         }
     }
 
-    void SSD1306Handler::sendUpdates()
+    void ScreenHandler::sendUpdates()
     {
         log_.i("== sendUpdates() ==");
         uint64_t startTime = esp_timer_get_time();
