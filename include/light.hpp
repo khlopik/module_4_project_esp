@@ -43,6 +43,9 @@ namespace light
         // Виконує початкове налаштування датчика. Повертає false, якщо датчик
         // не відповідає.
         bool initializeSensor();
+        // Читає поточне значення освітленості. Повертає false, якщо читання
+        // не вдалося.
+        bool readValue();
         static constexpr int I2C_TIMEOUT = 500;
         // Кількість невдалих спроб поспіль, після яких модуль вважається відсутнім.
         static constexpr uint8_t MAX_ERROR_COUNT = 3;

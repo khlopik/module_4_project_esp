@@ -2,6 +2,7 @@
 
 #include <stdio.h>
 #include <cstdarg>
+#include <cstring>
 #include "helpers.hpp"
 #include "logger.hpp"
 
@@ -349,6 +350,8 @@ namespace symbols
         // Порядок: пробіл, цифри, літери нижнього регістру, '-', ':', '.', '/'
         constexpr uint8_t CHAR_WIDTH = 6;
         constexpr uint8_t CHAR_HEIGHT = 8;
+        // Проміжок між символами - такий самий, як у текстових полях екрана.
+        constexpr uint8_t GAP_WIDTH = 1;
 
         constexpr uint8_t chars6x8[][6] = {
     {0x00, 0x00, 0x00, 0x00, 0x00, 0x00}, // sp
@@ -480,6 +483,88 @@ namespace symbols
                 .mask = nullptr,
             };
         }
+    }
+
+    // Ширина тексту в пікселях: символ 6px + відступ 1px між символами.
+    // Це ж ширина, яку займає такий самий текст у текстовому полі екрана.
+    // constexpr - щоб можна було оголосити буфер під текст, наприклад:
+    // uint8_t buf[symbols::getTextWidth("mm")];
+    constexpr uint16_t getTextWidth(const char *text)
+    {
+        if (text == nullptr)
+        {
+            return 0;
+        }
+
+        size_t length = 0;
+        while (text[length] != '\0')
+        {
+            ++length;
+        }
+        if (length == 0)
+        {
+            return 0;
+        }
+
+        using namespace font;
+        const size_t step = CHAR_WIDTH + GAP_WIDTH;
+        return static_cast<uint16_t>(length * step - GAP_WIDTH);
+    }
+
+    // Створює Rect зі статичним текстом. Шрифт - 6x8, між символами такий
+    // самий відступ, як у текстових полях екрана (1px).
+    // data повинна мати щонайменше getTextWidth(text) байт, де ширина тексту
+    // в пікселях. Текст записується у data, тому буфер має жити доти, доки
+    // Rect використовується.
+    inline Rect getTextRect(uint8_t *data, const char *text)
+    {
+        if (data == nullptr || text == nullptr)
+        {
+            return {};
+        }
+
+        const size_t length = strlen(text);
+        if (length == 0)
+        {
+            return {};
+        }
+
+        using namespace font;
+        const size_t step = CHAR_WIDTH + GAP_WIDTH;
+        const size_t textWidth = getTextWidth(text);
+        if (textWidth == 0 || textWidth > 255)
+        {
+            log_.e("Text is too long!");
+            return {};
+        }
+
+        // Прямокутник має висоту одного рядка (8px), тому data - це одна
+        // сторінка: один байт на стовпець.
+        memset(data, 0, textWidth);
+
+        for (size_t i = 0; i < length; ++i)
+        {
+            const int8_t glyph = glyphIndex(text[i]);
+            if (glyph < 0)
+            {
+                // Символу немає у шрифті - лишаємо порожнє місце.
+                continue;
+            }
+
+            const size_t startCol = i * step;
+            for (uint8_t col = 0; col < CHAR_WIDTH; ++col)
+            {
+                // Біт 0 у шрифті - верхній рядок, тому переносимо його без зсуву.
+                data[startCol + col] = chars6x8[glyph][col];
+            }
+        }
+
+        return Rect{
+            .width = static_cast<uint8_t>(textWidth),
+            .height = CHAR_HEIGHT,
+            .data = data,
+            .mask = nullptr,
+        };
     }
 
     inline Rect getSymbolRect(Symbol symbol, Size size = Size::LARGE)

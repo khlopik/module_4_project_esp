@@ -20,7 +20,17 @@ namespace dashboard
         int32_t lastHumidIntPart_ = 0;
         uint16_t lastHumidFracPart_ = 0;
         int32_t lastPresIntPart_ = 0;
-        bool lastMeteoAvailable_ = false;
+        // Стан доступності модуля: MODULE_AVAILABLE - модуль є,
+        // MODULE_MISSING - модуля немає, MODULE_STATE_UNKNOWN - стан ще не
+        // відомий (тоді перший виклик вважається зміною доступності).
+        constexpr uint8_t MODULE_AVAILABLE = 1;
+        constexpr uint8_t MODULE_MISSING = 0;
+        constexpr uint8_t MODULE_STATE_UNKNOWN = 0xFF;
+
+        // Стан доступності модуля meteo.
+        uint8_t lastMeteoState_ = MODULE_STATE_UNKNOWN;
+        // Стан доступності модуля світла.
+        uint8_t lastLightState_ = MODULE_STATE_UNKNOWN;
         // Зона, яку займає секція дати (день, місяць, рік).
         // Цифри дати та роздільники малюються з startY = 2 і мають висоту 8,
         // тобто займають рядки 2..9.
@@ -37,10 +47,11 @@ namespace dashboard
         constexpr uint8_t METEO_SECTION_WIDTH = 50;
 
         // Одиниці вимірювання (шрифт 6x8, висота 8px).
-        // "mm" стоїть праворуч від значення тиску, "lux" - під значенням
-        // освітленості, вирівнюванням по центру з ним.
+        // "mm" - статичний текст праворуч від значення тиску.
+        // "lux" - під значенням освітленості, по центру з ним.
+        constexpr uint8_t PRESSURE_UNIT_X = 60;
+        constexpr uint8_t PRESSURE_UNIT_Y = 54;
         constexpr uint8_t UNIT_Y = 56;
-        constexpr uint8_t PRESSURE_UNIT_X = 58;
         constexpr uint8_t LIGHT_UNIT_X = 100;
 
         // Секція світла: значення (y=48..56) та одиниця вимірювання (y=56..64).
@@ -67,6 +78,9 @@ namespace dashboard
         constexpr uint8_t RGB_BAR_INSET_RIGHT = 2;
         constexpr uint8_t RGB_BAR_INSET_TOP = 2;
         constexpr uint8_t RGB_BAR_INSET_BOTTOM = 2;
+
+        uint8_t pressureUnitData[symbols::getTextWidth("mm")];
+        symbols::Rect pressureUnitRect = symbols::getTextRect(pressureUnitData, "mm");
 
         // Рамки барів RGB-сегмента. Маска = контур, тому всередині
         // заливка бару не затирає рамку.
@@ -100,6 +114,8 @@ namespace dashboard
             handler.updateVirtualScreen(getSymbolRect(Symbol::HUMIDITY_ICON), 0, 32);
             handler.updateVirtualScreen(getSymbolRect(Symbol::PERCENT), 63, 32);
             handler.updateVirtualScreen(getSymbolRect(Symbol::PRESSURE_ICON), 0, 48);
+
+            handler.updateVirtualScreen(pressureUnitRect, PRESSURE_UNIT_X, PRESSURE_UNIT_Y);
         }
 
         // Статична графіка секції світла: іконка та лінії бару.
@@ -212,22 +228,18 @@ namespace dashboard
         valueConfig.size = symbols::Size::SMALL;
         handles.light = handler.createValueField(valueConfig);
 
-        // Одиниці вимірювання: тиск та освітленість.
+        // Одиниця вимірювання освітленості. Одиниця тиску ("mm") - статична,
+        // вона малюється разом з іншою статичною графікою секції meteo.
         screen::TextFieldConfig unitConfig = {
-            .startX = PRESSURE_UNIT_X,
+            .startX = LIGHT_UNIT_X,
             .startY = UNIT_Y,
             .maxWidth = 0,
             .gapWidth = 1,
             .zoneHeight = symbols::font::CHAR_HEIGHT,
             .zoneWidth = 0,
-            .direction = screen::DirectionFromX::RIGHT,
+            .direction = screen::DirectionFromX::CENTER,
             .verticalAlign = screen::VerticalAlign::TOP,
         };
-        handles.pressureUnit = handler.createTextField(unitConfig);
-        handler.updateTextField(handles.pressureUnit, "mm");
-
-        unitConfig.startX = LIGHT_UNIT_X;
-        unitConfig.direction = screen::DirectionFromX::CENTER;
         handles.lightUnit = handler.createTextField(unitConfig);
         handler.updateTextField(handles.lightUnit, "lux");
 
@@ -342,7 +354,6 @@ namespace dashboard
             handles.noMeteo,
             handles.meteoWord,
             handles.meteoData,
-            handles.pressureUnit,
             handles.lightUnit,
             handles.noLight,
             handles.lightData,
@@ -403,6 +414,13 @@ namespace dashboard
                             int32_t humidIntPart, uint16_t humidFracPart,
                             int32_t presIntPart, bool meteoAvailable)
     {
+        // Чи змінилась доступність модуля. Якщо так, секцію треба
+        // перемалювати навіть тоді, коли самі числа не змінились: після
+        // відсутності модуля поля були стерті, а кеш screen-поля пам'ятає
+        // старе значення і тому нічого б не намалював.
+        const uint8_t meteoState = meteoAvailable ? MODULE_AVAILABLE : MODULE_MISSING;
+        const bool availabilityChanged = (meteoState != lastMeteoState_);
+
         // Запам'ятовуємо значення, щоб їх можна було відновити після
         // повернення з RGB-сегмента.
         lastTempIntPart_ = tempIntPart;
@@ -410,28 +428,48 @@ namespace dashboard
         lastHumidIntPart_ = humidIntPart;
         lastHumidFracPart_ = humidFracPart;
         lastPresIntPart_ = presIntPart;
-        lastMeteoAvailable_ = meteoAvailable;
+        lastMeteoState_ = meteoState;
 
-        if (!meteoAvailable)
+        // Поки показується RGB-сегмент, секцію meteo не чіпаємо - інакше
+        // метео-значення намалюються поверх нього. Значення вже збережені
+        // вище, тож секція відновиться з ними, коли RGB зникне.
+        if (rgbSectionVisible)
         {
-            // Очищаємо тільки намальовані значення, щоб не зачепити іконки
-            // та одиниці вимірювання поруч.
-            handler.clearValueField(handles.temp);
-            handler.clearValueField(handles.humid);
-            handler.clearValueField(handles.pres);
-            handler.updateTextField(handles.noMeteo, "no");
-            handler.updateTextField(handles.meteoWord, "meteo");
-            handler.updateTextField(handles.meteoData, "data");
             return;
         }
 
-        // Модуль знову доступний: прибираємо повідомлення та повертаємо значення.
+        // Поки доступність не змінюється, повідомлення про відсутність модуля
+        // не чіпаємо: воно вже на екрані. Без цієї перевірки clearValueField()
+        // стирав би повідомлення щоразу, а updateTextField() нічого б не
+        // малював натомість - текст зник би.
+        if (!meteoAvailable)
+        {
+            if (availabilityChanged)
+            {
+                // Очищаємо тільки намальовані значення, щоб не зачепити іконки
+                // та одиниці вимірювання поруч.
+                handler.clearValueField(handles.temp);
+                handler.clearValueField(handles.humid);
+                handler.clearValueField(handles.pres);
+                handler.updateTextField(handles.noMeteo, "no");
+                handler.updateTextField(handles.meteoWord, "meteo");
+                handler.updateTextField(handles.meteoData, "data");
+            }
+            return;
+        }
+
+        // Модуль доступний. Прибираємо повідомлення (якщо воно було) та
+        // повертаємо значення.
         handler.updateTextField(handles.noMeteo, "");
         handler.updateTextField(handles.meteoWord, "");
         handler.updateTextField(handles.meteoData, "");
-        handler.updateValueField(handles.temp, tempIntPart, tempFracPart, true);
-        handler.updateValueField(handles.humid, humidIntPart, humidFracPart, true);
-        handler.updateValueField(handles.pres, presIntPart, 0, true);
+        // force - лише якщо змінилась доступність: інакше перемальовувати
+        // нічого не треба, updateValueField() сам нічого не робить, коли
+        // значення не змінилось. Після відсутності модуля поля стерті, тому
+        // у цьому випадку малюємо примусово.
+        handler.updateValueField(handles.temp, tempIntPart, tempFracPart, availabilityChanged);
+        handler.updateValueField(handles.humid, humidIntPart, humidFracPart, availabilityChanged);
+        handler.updateValueField(handles.pres, presIntPart, 0, availabilityChanged);
     }
 
     void showRgbSection(screen::ScreenHandler &handler, Handles &handles,
@@ -441,7 +479,6 @@ namespace dashboard
         {
             // Спочатку прибираємо елементи секції meteo. Їхнє очищення стирає
             // центровану частину зони, тому це має бути до малювання RGB.
-            handler.updateTextField(handles.pressureUnit, "");
             handler.updateTextField(handles.noMeteo, "");
             handler.updateTextField(handles.meteoWord, "");
             handler.updateTextField(handles.meteoData, "");
@@ -482,11 +519,10 @@ namespace dashboard
         createMeteoGraphics(handler);
         rgbSectionVisible = false;
 
-        // Очищення затерло одиницю вимірювання - повертаємо її.
-        handler.updateTextField(handles.pressureUnit, "mm", true);
-
         // Відновлюємо метео-значення, які були під RGB-сегментом.
-        if (lastMeteoAvailable_)
+        // force = true: зону щойно стерто, тому значення треба намалювати
+        // знову, навіть якщо воно не змінилось.
+        if (lastMeteoState_ == MODULE_AVAILABLE)
         {
             handler.updateValueField(handles.temp, lastTempIntPart_, lastTempFracPart_, true);
             handler.updateValueField(handles.humid, lastHumidIntPart_, lastHumidFracPart_, true);
@@ -508,26 +544,47 @@ namespace dashboard
     void updateLightSection(screen::ScreenHandler &handler, Handles &handles,
                             uint32_t lightValue, bool lightAvailable)
     {
-        log_.i("== updateLightSection ==");
-        log_.i("lightAvailable: %s", lightAvailable ? "TRUE" : "FALSE");
+        // Чи змінилась доступність модуля. Якщо так, значення треба
+        // перемалювати навіть тоді, коли саме число не змінилось: після
+        // відсутності модуля поле було стерте, а кеш screen-поля пам'ятає
+        // старе значення і тому нічого б не намалював.
+        const uint8_t lightState = lightAvailable ? MODULE_AVAILABLE : MODULE_MISSING;
+        const bool availabilityChanged = (lightState != lastLightState_);
+        lastLightState_ = lightState;
+
         if (!lightAvailable)
         {
-            // Очищаємо тільки намальоване значення, щоб не зачепити статичні
-            // лінії бару поруч.
-            handler.clearValueField(handles.light);
-            handler.updateTextField(handles.noLight, "no");
-            // "lux" і "data" займають той самий рядок, тому одиницю вимірювання
-            // прибираємо першою - інакше її очищення з'їсть частину "data".
-            handler.updateTextField(handles.lightUnit, "");
-            handler.updateTextField(handles.lightData, "data");
+            // Поки доступність не змінюється, повідомлення не чіпаємо: воно
+            // вже на екрані. Без цієї перевірки clearValueField() стирав би
+            // повідомлення щоразу, а updateTextField() нічого б не малював
+            // натомість - текст зник би.
+            if (availabilityChanged)
+            {
+                // Очищаємо тільки намальоване значення, щоб не зачепити статичні
+                // лінії бару поруч.
+                handler.clearValueField(handles.light);
+                handler.updateTextField(handles.noLight, "no");
+                // "lux" і "data" займають той самий рядок, тому одиницю вимірювання
+                // прибираємо першою - інакше її очищення з'їсть частину "data".
+                handler.updateTextField(handles.lightUnit, "");
+                handler.updateTextField(handles.lightData, "data");
+                // Без даних бар порожній.
+                handler.updateValueBar(handles.lightBar, 0);
+            }
             return;
         }
-        // Модуль знову доступний: прибираємо повідомлення та повертаємо значення.
+        // Модуль доступний. Прибираємо повідомлення (якщо воно було) та
+        // повертаємо значення.
         handler.updateTextField(handles.noLight, "");
         // "data" та "lux" займають той самий рядок: спершу прибираємо "data",
         // інакше очищення "lux" з'їсть його залишки.
         handler.updateTextField(handles.lightData, "");
         handler.updateTextField(handles.lightUnit, "lux");
-        handler.updateValueField(handles.light, static_cast<int32_t>(lightValue), 0, true);
+        // force - лише якщо змінилась доступність: інакше перемальовувати
+        // нічого не треба, updateValueField() сам нічого не робить, коли
+        // значення не змінилось. Після відсутності модуля поле стерте, тому
+        // у цьому випадку малюємо примусово.
+        handler.updateValueField(handles.light, static_cast<int32_t>(lightValue), 0, availabilityChanged);
+        handler.updateValueBar(handles.lightBar, lightValue);
     }
 } // namespace dashboard

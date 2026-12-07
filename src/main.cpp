@@ -15,6 +15,7 @@
 #include "esp_timer.h"
 #include <time.h>
 #include <sys/time.h>
+#include <cstdlib>
 #include "console.hpp"
 #include "commands.hpp"
 #include "logger.hpp"
@@ -103,66 +104,30 @@ namespace
 
     void updateMeteo(void *pvParams)
     {
-        constexpr int32_t NOT_SET = 0xFFFF;
-        int32_t lastTemp = NOT_SET;
-        uint32_t lastHum = NOT_SET;
-        uint32_t lastPres = NOT_SET;
-        // Початковий стан - "ще не оновлено": щоб перша перевірка виявила
-        // відмінність і секцію було перемальовано за поточним статусом.
-        bool meteoAvailable = true;
+        // Роздільники для цілої та дробової частини. Вони узгоджені з
+        // конфігом модуля, щоб значення завжди розбивались однаково.
+        const int32_t tempDivider = static_cast<int32_t>(helpers::pow10_u32(meteoConfig::tempDecimalPlaces));
+        const int32_t humidDivider = static_cast<int32_t>(helpers::pow10_u32(meteoConfig::humidDecimalPlaces));
 
         while (true)
         {
             const bool meteoConnected = meteoHandler.getStatus() == meteo::Status::CONNECTED;
 
-            int32_t temp = meteoHandler.getTempScaled();
-            uint32_t hum = meteoHandler.getHumScaled();
-            uint32_t pres = meteoHandler.getPresScaled();
+            const int32_t temp = meteoHandler.getTempScaled();
+            const uint32_t hum = meteoHandler.getHumScaled();
+            const uint32_t pres = meteoHandler.getPresScaled();
 
-            // Стан модуля змінився - перемальовуємо всю секцію.
-            if (meteoConnected != meteoAvailable)
-            {
-                meteoAvailable = meteoConnected;
-                // Поки показано RGB-сегмент, секцію meteo не чіпаємо -
-                // інакше метео-значення намалюються поверх нього.
-                if (!dashboard::isRgbSectionVisible())
-                {
-                    const uint32_t tempDdivider = helpers::pow10_u32(meteoConfig::tempDecimalPlaces);
-                    dashboard::updateMeteoSection(screenHandler, dashboardHandles,
-                                                  temp / tempDdivider, temp % tempDdivider,
-                                                  static_cast<int32_t>(hum / 10), hum % 10,
-                                                  static_cast<int32_t>(pres), meteoAvailable);
-                }
-            }
-            else if (meteoAvailable && !dashboard::isRgbSectionVisible())
-            {
-                if (temp != lastTemp)
-                {
-                    lastTemp = temp;
-                    int32_t intPart = temp / 10;
-                    uint16_t fracPart = temp % 10;
-                    log_.i("temp int part: %d", intPart);
-                    log_.i("temp frac part: %d", fracPart);
-                    screenHandler.updateValueField(dashboardHandles.temp, intPart, fracPart);
-                }
+            // Секцією meteo керує dashboard: він сам вирішує, що показувати
+            // (значення чи повідомлення про відсутність модуля) і тримає
+            // останні значення, щоб відновити їх після RGB-сегмента.
+            // Перемальовується тільки те, що змінилося.
+            dashboard::updateMeteoSection(screenHandler, dashboardHandles,
+                                          temp / tempDivider,
+                                          static_cast<uint16_t>(std::abs(temp % tempDivider)),
+                                          static_cast<int32_t>(hum / humidDivider),
+                                          static_cast<uint16_t>(hum % humidDivider),
+                                          static_cast<int32_t>(pres), meteoConnected);
 
-                if (hum != lastHum)
-                {
-                    lastHum = hum;
-                    int32_t intPart = hum / 10;
-                    uint16_t fracPart = hum % 10;
-                    log_.i("hum int part: %d", intPart);
-                    log_.i("hum frac part: %d", fracPart);
-                    screenHandler.updateValueField(dashboardHandles.humid, intPart, fracPart);
-                }
-
-                if (pres != lastPres)
-                {
-                    lastPres = pres;
-                    log_.i("pres int part: %d", pres);
-                    screenHandler.updateValueField(dashboardHandles.pres, pres, 0);
-                }
-            }
             screenHandler.sendUpdates();
 
             vTaskDelay(pdMS_TO_TICKS(1000));
@@ -206,8 +171,6 @@ namespace
             const uint8_t month = static_cast<uint8_t>(timeInfo.tm_mon + 1);
             const uint8_t year = static_cast<uint8_t>(timeInfo.tm_year - 100);
 
-            // Секція дати: або дата, або повідомлення про відсутність RTC.
-            // Перемальовуємо лише коли стан змінився або дата оновилася.
             const bool dateChanged = (day != currentValue.day ||
                                       month != currentValue.month ||
                                       year != currentValue.year);
@@ -268,32 +231,16 @@ namespace
     void updateLightValueOnScreenTask(void *pvParams)
     {
         log_.i_always("== updateLightValueOnScreenTask ==");
-        uint32_t lastLightValue = 0;
-        // Початковий стан - "ще не оновлено": щоб перша перевірка виявила
-        // відмінність і секцію було перемальовано за поточним статусом.
-        bool lightAvailable = true;
         while (true)
         {
-            screenHandler.sendUpdates();
             const bool lightConnected = lightHandler.getStatus() == light::Status::CONNECTED;
-            uint32_t lightValue = lightHandler.getValue();
+            const uint32_t lightValue = lightHandler.getValue();
 
-            // Стан модуля змінився - перемальовуємо секцію.
-            if (lightConnected != lightAvailable)
-            {
-                lightAvailable = lightConnected;
-                dashboard::updateLightSection(screenHandler, dashboardHandles, lightValue, lightAvailable);
-                // Без даних бар порожній.
-                screenHandler.updateValueBar(dashboardHandles.lightBar, lightAvailable ? lightValue : 0);
-                lastLightValue = lightValue;
-            }
-            else if (lightAvailable && lightValue != lastLightValue)
-            {
-                log_.i("Light value update: %u", lightValue);
-                screenHandler.updateValueField(dashboardHandles.light, lightValue, 0);
-                screenHandler.updateValueBar(dashboardHandles.lightBar, lightValue);
-                lastLightValue = lightValue;
-            }
+            // Секцією світла керує dashboard: він сам вирішує, що показувати
+            // (значення чи повідомлення про відсутність модуля) і оновлює
+            // бар. Перемальовується тільки те, що змінилося.
+            dashboard::updateLightSection(screenHandler, dashboardHandles, lightValue, lightConnected);
+
             screenHandler.sendUpdates();
             vTaskDelay(pdMS_TO_TICKS(lightConfig::refreshIntervalMs));
         }

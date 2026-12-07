@@ -26,8 +26,8 @@ namespace dashboard
         screen::ValueHandle meteoWord;
         screen::ValueHandle meteoData;
 
-        // Одиниці вимірювання.
-        screen::ValueHandle pressureUnit;
+        // Одиниця вимірювання освітленості. Одиниця тиску ("mm") статична
+        // і малюється разом з іншою статичною графікою, окремого поля не має.
         screen::ValueHandle lightUnit;
 
         // Текстові поля секції світла.

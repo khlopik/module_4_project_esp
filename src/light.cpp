@@ -29,6 +29,9 @@ namespace light
         if (initializeSensor())
         {
             status_ = Status::CONNECTED;
+            // Читаємо перше вимірювання теж синхронно: інакше до першого
+            // проходу задачі на екрані було б нульове значення.
+            readValue();
         }
 
         // Задача створюється завжди, навіть якщо модуль зараз не підключено:
@@ -113,38 +116,48 @@ namespace light
                 log_.i("Light sensor module has been initialized");
             }
 
-            uint8_t data[2] = {0};
-            esp_err_t ret = i2cHandler_->receive(devHandle_, data, sizeof(data), I2C_TIMEOUT);
-            if (ret != ESP_OK)
+            if (!readValue())
             {
-                log_.e("Failed to send read request!");
-                ++errorCount_;
-                if (errorCount_ >= MAX_ERROR_COUNT && status_ != Status::DISCONNECTED)
-                {
-                    status_ = Status::DISCONNECTED;
-                    // Модуль відпав - скидаємо прапорець ініціалізації, щоб
-                    // при його поверненні ми знову перезапустили вимірювання.
-                    initialized = false;
-                    log_.e("Light sensor module is not responding");
-                }
+                // Модуль відпав - скидаємо прапорець ініціалізації, щоб
+                // при його поверненні ми знову перезапустили вимірювання.
+                initialized = false;
                 vTaskDelay(pdMS_TO_TICKS(lightConfig::refreshIntervalMs));
                 continue;
             }
 
-            errorCount_ = 0;
-            if (status_ != Status::CONNECTED)
-            {
-                status_ = Status::CONNECTED;
-                log_.i("Light sensor module has been connected");
-            }
-
-            log_.i("Received data: 0x%02X 0x%02X", data[0], data[1]);
-            uint32_t rawValue = (static_cast<uint32_t>(data[0]) << 8) | static_cast<uint32_t>(data[1]);
-            value_ = static_cast<uint32_t>(rawValue) / 1.2; // Convert raw value to lux
-            log_.i("Light value: %u", value_);
-
             vTaskDelay(pdMS_TO_TICKS(lightConfig::refreshIntervalMs));
         }
+    }
+
+    bool LightHandler::readValue()
+    {
+        uint8_t data[2] = {0};
+        esp_err_t ret = i2cHandler_->receive(devHandle_, data, sizeof(data), I2C_TIMEOUT);
+        if (ret != ESP_OK)
+        {
+            log_.e("Failed to send read request!");
+            ++errorCount_;
+            if (errorCount_ >= MAX_ERROR_COUNT && status_ != Status::DISCONNECTED)
+            {
+                status_ = Status::DISCONNECTED;
+                log_.e("Light sensor module is not responding");
+            }
+            return false;
+        }
+
+        errorCount_ = 0;
+        if (status_ != Status::CONNECTED)
+        {
+            status_ = Status::CONNECTED;
+            log_.i("Light sensor module has been connected");
+        }
+
+        log_.i("Received data: 0x%02X 0x%02X", data[0], data[1]);
+        uint32_t rawValue = (static_cast<uint32_t>(data[0]) << 8) | static_cast<uint32_t>(data[1]);
+        value_ = static_cast<uint32_t>(rawValue) / 1.2; // Convert raw value to lux
+        log_.i("Light value: %u", value_);
+
+        return true;
     }
 
     uint32_t LightHandler::getValue() const

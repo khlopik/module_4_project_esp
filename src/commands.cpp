@@ -214,7 +214,7 @@ namespace commands
                 helpers::valueToBcd(mi),
                 helpers::valueToBcd(h),
                 helpers::valueToBcd(1),
-                helpers::valueToBcd(h),
+                helpers::valueToBcd(d),
                 helpers::valueToBcd(mo),
                 helpers::valueToBcd(y - 2000),
             };

@@ -33,6 +33,18 @@ namespace meteo
         humidDecimalPlaces_ = config.humidDecimalPlaces;
         pressureDecimalPlaces_ = config.pressureDecimalPlaces;
 
+        // Ініціалізуємо датчик синхронно, до створення задачі оновлення.
+        // Тож статус модуля стає відомим одразу, а не лише коли задача
+        // встигне відпрацювати - інакше перша перевірка статусу в main
+        // побачить UNKNOWN і покаже на екрані помилку замість даних.
+        if (initializeSensor())
+        {
+            status_ = Status::CONNECTED;
+            // Читаємо перше вимірювання теж синхронно: інакше до першого
+            // проходу задачі на екрані були б нульові значення.
+            updateValues();
+        }
+
         // Задача створюється завжди, навіть якщо модуль зараз не підключено:
         // вона періодично намагається ініціалізувати датчик, щоб модуль можна
         // було підключити без перезавантаження пристрою.
@@ -339,7 +351,9 @@ namespace meteo
 
     void MeteoHandler::updateLoop()
     {
-        bool initialized = false;
+        // Датчик міг бути вже ініціалізований в init() - тоді не робимо цього
+        // повторно.
+        bool initialized = (status_ == Status::CONNECTED);
 
         while (true)
         {
