@@ -1,6 +1,7 @@
 #pragma once
 
 #include "screen.hpp"
+#include "logger.hpp"
 
 namespace dashboard
 {
@@ -32,6 +33,14 @@ namespace dashboard
         // Текстові поля секції світла.
         screen::ValueHandle noLight;
         screen::ValueHandle lightData;
+
+        // RGB-сегмент: підпис зі значенням та бар для кожного кольору.
+        screen::ValueHandle redLabel;
+        screen::ValueHandle greenLabel;
+        screen::ValueHandle blueLabel;
+        screen::ValueHandle redBar;
+        screen::ValueHandle greenBar;
+        screen::ValueHandle blueBar;
     };
 
     // Малює статичну графіку панелі та створює поля для всіх показників.
@@ -54,4 +63,14 @@ namespace dashboard
     // та одиниці вимірювання показується повідомлення про відсутність модуля.
     void updateLightSection(screen::ScreenHandler &handler, Handles &handles,
                             uint32_t lightValue, bool lightAvailable);
+
+    // Показує RGB-сегмент замість секції meteo.
+    void showRgbSection(screen::ScreenHandler &handler, Handles &handles,
+                        uint8_t red, uint8_t green, uint8_t blue);
+
+    // Повертає секцію meteo на місце (RGB-сегмент ховається).
+    void showMeteoSection(screen::ScreenHandler &handler, Handles &handles);
+
+    // Чи зараз показується RGB-сегмент.
+    bool isRgbSectionVisible();
 } // namespace dashboard

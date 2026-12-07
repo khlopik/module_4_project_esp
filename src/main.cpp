@@ -12,6 +12,7 @@
 #include "light.hpp"
 #include "rtc.hpp"
 #include "freertos/FreeRTOS.h"
+#include "esp_timer.h"
 #include <time.h>
 #include <sys/time.h>
 #include "console.hpp"
@@ -43,39 +44,50 @@ namespace
         return value * lcdConfig::maxBarHeight / ledConfig::maxColorValue;
     }
 
+    // Час останньої команди RGB від STM. Після RGB_IDLE_TIMEOUT_MS без
+    // нових команд показуємо секцію meteo замість RGB-сегмента.
+    constexpr uint32_t RGB_IDLE_TIMEOUT_MS = 1000;
+    uint64_t lastRgbCommandTime = 0;
+
     void onSTMCommand(uart::RxCommand cmd)
     {
         log_.i("== onSTMCommand ==");
-        // lcd::Color colorToUpdate = lcd::Color::Unknown;
 
-        // switch (cmd.type)
-        // {
-        // case uart::CommandType::OFF:
-        //     ledHandle.turnOff();
-        //     break;
-        // case uart::CommandType::ON:
-        //     ledHandle.turnOn();
-        //     break;
-        // case uart::CommandType::R:
-        //     ledHandle.setColor(led::Color::Red, cmd.value);
-        //     colorToUpdate = lcd::Color::Red;
-        //     break;
-        // case uart::CommandType::G:
-        //     ledHandle.setColor(led::Color::Green, cmd.value);
-        //     colorToUpdate = lcd::Color::Green;
-        //     break;
-        // case uart::CommandType::B:
-        //     ledHandle.setColor(led::Color::Blue, cmd.value);
-        //     colorToUpdate = lcd::Color::Blue;
-        //     break;
-        // default:
-        //     break;
-        // }
+        switch (cmd.type)
+        {
+        case uart::CommandType::OFF:
+            ledHandle.turnOff();
+            break;
+        case uart::CommandType::ON:
+            ledHandle.turnOn();
+            break;
+        case uart::CommandType::R:
+            ledHandle.setColor(led::Color::Red, cmd.value);
+            break;
+        case uart::CommandType::G:
+            ledHandle.setColor(led::Color::Green, cmd.value);
+            break;
+        case uart::CommandType::B:
+            ledHandle.setColor(led::Color::Blue, cmd.value);
+            break;
+        default:
+            break;
+        }
 
-        // if (colorToUpdate != lcd::Color::Unknown)
-        // {
-        //     lcdHandle.updateBarData(colorToUpdate, convertRGBValueToBarHeight(cmd.value), cmd.value);
-        // }
+        // RGB-сегмент показуємо лише коли LED увімкнений: якщо LED вимкнено,
+        // на екрані лишається звичайна секція meteo.
+        if (ledHandle.isOn())
+        {
+            lastRgbCommandTime = esp_timer_get_time() / 1000;
+            dashboard::showRgbSection(screenHandler, dashboardHandles,
+                                      ledHandle.getRed(), ledHandle.getGreen(), ledHandle.getBlue());
+        }
+        else if (dashboard::isRgbSectionVisible())
+        {
+            // LED вимкнули - одразу повертаємо секцію meteo.
+            dashboard::showMeteoSection(screenHandler, dashboardHandles);
+        }
+        screenHandler.sendUpdates();
     }
 
     void onButtonPress(void *arg, void *data)
@@ -94,7 +106,9 @@ namespace
         int32_t lastTemp = NOT_SET;
         uint32_t lastHum = NOT_SET;
         uint32_t lastPres = NOT_SET;
-        bool meteoAvailable = false;
+        // Початковий стан - "ще не оновлено": щоб перша перевірка виявила
+        // відмінність і секцію було перемальовано за поточним статусом.
+        bool meteoAvailable = true;
 
         while (true)
         {
@@ -108,12 +122,17 @@ namespace
             if (meteoConnected != meteoAvailable)
             {
                 meteoAvailable = meteoConnected;
-                dashboard::updateMeteoSection(screenHandler, dashboardHandles,
-                                              temp / 10, temp % 10,
-                                              static_cast<int32_t>(hum / 10), hum % 10,
-                                              static_cast<int32_t>(pres), meteoAvailable);
+                // Поки показано RGB-сегмент, секцію meteo не чіпаємо -
+                // інакше метео-значення намалюються поверх нього.
+                if (!dashboard::isRgbSectionVisible())
+                {
+                    dashboard::updateMeteoSection(screenHandler, dashboardHandles,
+                                                  temp / 10, temp % 10,
+                                                  static_cast<int32_t>(hum / 10), hum % 10,
+                                                  static_cast<int32_t>(pres), meteoAvailable);
+                }
             }
-            else if (meteoAvailable)
+            else if (meteoAvailable && !dashboard::isRgbSectionVisible())
             {
                 if (temp != lastTemp)
                 {
@@ -227,13 +246,33 @@ namespace
         }
     }
 
-    void updateLightValueOnScreenTask(void *pvParams)
+    // Слідкує за бездіяльністю RGB-керування: через 1 секунду після останньої
+    // команди повертаємо на екрані секцію meteo.
+    void updateRgbSectionTimeoutTask(void *pvParams)
     {
-        uint32_t lastLightValue = 0;
-        bool lightAvailable = false;
         while (true)
         {
+            const uint64_t now = esp_timer_get_time() / 1000;
+            if (dashboard::isRgbSectionVisible() && (now - lastRgbCommandTime) >= RGB_IDLE_TIMEOUT_MS)
+            {
+                log_.i("RGB idle timeout, returning to meteo section");
+                dashboard::showMeteoSection(screenHandler, dashboardHandles);
+                screenHandler.sendUpdates();
+            }
+            vTaskDelay(pdMS_TO_TICKS(100));
+        }
+    }
 
+    void updateLightValueOnScreenTask(void *pvParams)
+    {
+        log_.i_always("== updateLightValueOnScreenTask ==");
+        uint32_t lastLightValue = 0;
+        // Початковий стан - "ще не оновлено": щоб перша перевірка виявила
+        // відмінність і секцію було перемальовано за поточним статусом.
+        bool lightAvailable = true;
+        while (true)
+        {
+            screenHandler.sendUpdates();
             const bool lightConnected = lightHandler.getStatus() == light::Status::CONNECTED;
             uint32_t lightValue = lightHandler.getValue();
 
@@ -266,7 +305,7 @@ namespace
             log_.i("Here is some help!");
             break;
         case console::Command::SET_DATETIME:
-            log_.i("Enter new date and time in the following format: YYYY-MM-DD HH:mm:ss");
+            ESP_LOGI("CMD", "Enter new date and time in the following format: YYYY-MM-DD HH:mm:ss");
             consoleHandler.setInputMode(console::InputMode::INPUT);
             break;
         default:
@@ -297,7 +336,7 @@ namespace
         }
         else
         {
-            log_.e("Invalid format for the date/time: YYYY-MM-DD HH:mm:ss");
+            ESP_LOGE("CMD", "Invalid format for the date/time: YYYY-MM-DD HH:mm:ss");
         }
     }
 } // namespace
@@ -313,9 +352,8 @@ void setup()
 
     uartHandler.init(uartConfig::rxPin, uartConfig::txPin);
     vTaskDelay(pdMS_TO_TICKS(3000));
-    log_.i("== SETUP() ==");
+    log_.i_always("== SETUP() ==");
     uartHandler.setCallback(&onSTMCommand);
-    i2cHandler.scan();
 
     screenHandler.init(&i2cHandler);
     dashboardHandles = dashboard::init(screenHandler);
@@ -325,6 +363,8 @@ void setup()
 
     lightHandler.init(&i2cHandler);
     rtcHandler.init(&i2cHandler);
+
+    // i2cHandler.scan();
 
     consoleHandler.init();
     consoleHandler.setCallbackOnCommand(&onUserCommand);
@@ -337,11 +377,15 @@ void setup()
         abort();
     }
 
-    if (xTaskCreate(&updateDateTime, "UpdateTime", 2048, NULL, 2, NULL) != pdPASS)
+    if (xTaskCreate(&updateDateTime, "UpdateTime", 4096, NULL, 2, NULL) != pdPASS)
     {
         abort();
     }
     if (xTaskCreate(&updateLightValueOnScreenTask, "UpdateLightValue", 2048, NULL, 2, NULL) != pdPASS)
+    {
+        abort();
+    }
+    if (xTaskCreate(&updateRgbSectionTimeoutTask, "RgbTimeout", 2048, NULL, 2, NULL) != pdPASS)
     {
         abort();
     }

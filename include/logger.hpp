@@ -63,6 +63,19 @@ namespace logger
             esp_log_write(ESP_LOG_ERROR, tag_, "E (%lu) %s: %s\n", (unsigned long)esp_log_timestamp(), tag_, buf);
         }
 
+        void i_always(const char *msg) const
+        {
+            esp_log_write(ESP_LOG_INFO, tag_, "I (%lu) %s: %s\n", (unsigned long)esp_log_timestamp(), tag_, msg);
+        }
+
+        template <typename... Args>
+        void i_always(const char *fmt, Args &&...args) const
+        {
+            char buf[256];
+            snprintf(buf, sizeof(buf), fmt, std::forward<Args>(args)...);
+            esp_log_write(ESP_LOG_INFO, tag_, "I (%lu) %s: %s\n", (unsigned long)esp_log_timestamp(), tag_, buf);
+        }
+
     private:
         const char *tag_;
         LogLevel level_;

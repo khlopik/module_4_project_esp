@@ -1,6 +1,8 @@
 #pragma once
 
 #include "freertos/FreeRTOS.h"
+#include "logger.hpp"
+#include "esp_timer.h"
 
 namespace mutex
 {
@@ -12,7 +14,12 @@ namespace mutex
         {
             if (mutex_ != nullptr)
             {
+                uint64_t startTime = esp_timer_get_time();
+                log_.i("Before xSemaphoreTake....");
                 locked_ = (xSemaphoreTake(mutex_, ticksToWait) == pdTRUE);
+                uint64_t endTime = esp_timer_get_time();
+                log_.i("After xSemaphoreTake...");
+                log_.i("Total xSemaphoreTake time: %llu ms", (endTime - startTime) / 1000);
             }
         }
 
@@ -32,5 +39,6 @@ namespace mutex
     private:
         SemaphoreHandle_t mutex_;
         bool locked_;
+        logger::Logger log_{"MUTEX", logger::LogLevel::ERRORS};
     };
 }

@@ -19,6 +19,10 @@ namespace led
         void setColor(Color color, uint8_t value);
         void turnOff();
         void turnOn();
+        uint8_t getRed() const;
+        uint8_t getGreen() const;
+        uint8_t getBlue() const;
+        bool isOn() const;
 
     private:
         uint8_t redValue_ = 127;

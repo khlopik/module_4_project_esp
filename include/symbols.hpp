@@ -523,6 +523,45 @@ namespace symbols
         }
     }
 
+    // Рамка товщиною 1px: контур прямокутника. Маска дорівнює контуру,
+    // тому всередині рамки маска нульова і намальоване зображення не затирається.
+    // data та mask повинні мати розмір width * ((height + 7) / 8) байт.
+    inline Rect getFrameRect(uint8_t *data, uint8_t *mask, uint8_t width, uint8_t height)
+    {
+        const uint8_t pageCount = static_cast<uint8_t>((height + 7) / 8);
+        for (uint8_t page = 0; page < pageCount; ++page)
+        {
+            for (uint8_t col = 0; col < width; ++col)
+            {
+                uint8_t pageMask = 0;
+                for (uint8_t bit = 0; bit < 8; ++bit)
+                {
+                    const uint16_t row = static_cast<uint16_t>(page) * 8 + bit;
+                    if (row >= height)
+                    {
+                        break;
+                    }
+                    const bool isVerticalSide = (col == 0 || col == width - 1);
+                    const bool isHorizontalSide = (row == 0 || row == height - 1);
+                    if (isVerticalSide || isHorizontalSide)
+                    {
+                        pageMask = static_cast<uint8_t>(pageMask | (1u << bit));
+                    }
+                }
+                const size_t idx = static_cast<size_t>(page) * width + col;
+                mask[idx] = pageMask;
+                data[idx] = pageMask;
+            }
+        }
+
+        return Rect{
+            .width = width,
+            .height = height,
+            .data = data,
+            .mask = mask,
+        };
+    }
+
     inline Rect getHLineRect(uint8_t *data, uint8_t width, uint8_t height, uint8_t topY)
     {
         uint8_t buffItem = helpers::maskLowOnes(height - 1) << topY;

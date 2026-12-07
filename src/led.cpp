@@ -56,4 +56,24 @@ namespace led
         ESP_ERROR_CHECK(led_strip_clear(ledStrip_));
         isOn_ = false;
     }
+
+    uint8_t LedHandler::getRed() const
+    {
+        return redValue_;
+    }
+
+    uint8_t LedHandler::getGreen() const
+    {
+        return greenValue_;
+    }
+
+    uint8_t LedHandler::getBlue() const
+    {
+        return blueValue_;
+    }
+
+    bool LedHandler::isOn() const
+    {
+        return isOn_;
+    }
 }

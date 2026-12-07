@@ -48,10 +48,17 @@ namespace screen
         CENTER,
     };
 
-    enum class DirectionFromY
+    // Напрямок заповнення бару.
+    enum class BarDirection
     {
+        // Бар заповнюється по вертикалі: вгору або вниз.
+        // Довжина заливки - це height, товщина - width.
         UP,
         DOWN,
+        // Бар заповнюється по горизонталі: вліво або вправо.
+        // Довжина заливки - це width, товщина - height.
+        LEFT,
+        RIGHT,
     };
 
     // Шкала відображення значення у висоту бару.
@@ -81,17 +88,19 @@ namespace screen
     struct ValueBarConfig
     {
         uint8_t startX = 0;
-        // Нерухомий кінець бару: для UP - нижній, для DOWN - верхній.
+        // Нерухомий кінець бару: для UP - нижній, для DOWN - верхній,
+        // для LEFT - правий, для RIGHT - лівий.
         uint8_t startY = 0;
+        // Розмір бару. Для вертикальних барів width - товщина, height - довжина.
+        // Для горизонтальних - навпаки: width - довжина, height - товщина.
         uint8_t width = 1;
-        // Максимальний розмір бару (висота треку) в пікселях.
         uint8_t height = 1;
-        // Поточна висота заливки бару в пікселях. Ведеться автоматично в updateValueBar().
+        // Поточна довжина заливки бару в пікселях. Ведеться автоматично в updateValueBar().
         // Завдяки цьому при оновленні затирається тільки те, що вже було замальовано.
         uint8_t maxHeight = 0;
         uint32_t minValue = 0;
         uint32_t maxValue = 0;
-        DirectionFromY direction = DirectionFromY::UP;
+        BarDirection direction = BarDirection::UP;
         BarScale scale = BarScale::LINEAR;
     };
 
@@ -122,11 +131,14 @@ namespace screen
 
     using ValueHandle = uint8_t;
 
+    // Значення, яке повертається, якщо створити поле/bar не вдалося.
+    constexpr uint8_t NOT_SET = 0xFF;
+
     constexpr uint8_t MAX_VALUE_FIELD_RECTS = 8;
     constexpr uint8_t CLEAR_CHUNK_WIDTH = 20;
     constexpr uint8_t MAX_GAP_BYTES = 2; // gapSize / 8: 16px / 8
     constexpr uint8_t MAX_TEXT_LENGTH = 20;
-    constexpr uint8_t MAX_TEXT_FIELDS = 8;
+    constexpr uint8_t MAX_TEXT_FIELDS = 12;
 
     struct ValueFieldSlot
     {
@@ -147,6 +159,10 @@ namespace screen
         TextFieldConfig config{};
         char text[MAX_TEXT_LENGTH + 1]{};
         uint8_t textLength = 0;
+        // Позиція та ширина останнього намальованого тексту - потрібні для
+        // очищення, бо новий текст може бути вужчим, іншим або порожнім.
+        int16_t drawnX = 0;
+        uint16_t drawnWidth = 0;
         bool hasValue = false;
         bool active = false;
     };
@@ -169,7 +185,7 @@ namespace screen
         ValueHandle createValueBar(ValueBarConfig &config);
         ValueHandle createTextField(TextFieldConfig &config);
         void updateValueField(ValueHandle handle, int32_t intPart, uint16_t fracPart, bool force = false);
-        void updateValueBar(ValueHandle handle, uint32_t value);
+        void updateValueBar(ValueHandle handle, uint32_t value, bool force = false);
         void updateTextField(ValueHandle handle, const char *text, bool force = false);
         void updateVirtualScreen(symbols::Rect rect, int16_t startX, uint8_t startY);
         // Очищає прямокутник на екрані: знімає всі пікселі у вказаній зоні.
@@ -186,7 +202,6 @@ namespace screen
         static constexpr uint8_t MAX_RANGE_COUNT = 10;
         static constexpr uint8_t RANGE_COUNT_TO_COMBINE_INTO_SINGLE = 10;
 
-        static constexpr uint8_t NOT_SET = 0xFF;
         static constexpr uint8_t UNCHANGED_PAGE_COUNT_TO_SEPARATE = 2;
         static constexpr uint8_t UNCHANGED_COL_COUNT_TO_SEPARATE = 8;
 
@@ -235,7 +250,7 @@ namespace screen
         void applyValueFieldToVirtualScreen(ValueFieldSlot &slot);
         void addIntPartToValueFieldSlot(ValueFieldSlot &slot, int32_t intPart);
         void addFracPartToValueFieldSlot(ValueFieldSlot &slot, int16_t fracPart);
-        uint8_t calculateBarFillHeight(const ValueBarConfig &config, uint32_t value) const;
+        uint8_t calculateBarFillHeight(const ValueBarConfig &config, uint32_t value, uint8_t maxLength) const;
         void applyValueBarToVirtualScreen(ValueBarSlot &slot);
         void applyTextFieldToVirtualScreen(TextFieldSlot &slot);
         logger::Logger log_{"SCREEN", logger::LogLevel::ERRORS};

@@ -26,6 +26,11 @@ namespace light
             return;
         }
 
+        if (initializeSensor())
+        {
+            status_ = Status::CONNECTED;
+        }
+
         // Задача створюється завжди, навіть якщо модуль зараз не підключено:
         // вона періодично намагається ініціалізувати датчик, щоб модуль можна
         // було підключити без перезавантаження пристрою.
@@ -87,7 +92,10 @@ namespace light
 
     void LightHandler::updateValueLoop()
     {
-        bool initialized = false;
+        log_.i_always("== updateValueLoop ==");
+        bool initialized = status_ == Status::CONNECTED;
+        log_.i_always("initialized: %s", initialized ? "TRUE" : "FALSE");
+        log_.i_always("status_: %d", status_);
 
         while (true)
         {
