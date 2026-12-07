@@ -41,11 +41,6 @@ namespace
     dashboard::Handles dashboardHandles;
     console::ConsoleHandler consoleHandler;
 
-    uint8_t convertRGBValueToBarHeight(uint8_t value)
-    {
-        return value * lcdConfig::maxBarHeight / ledConfig::maxColorValue;
-    }
-
     // Час останньої команди RGB від STM. Після RGB_IDLE_TIMEOUT_MS без
     // нових команд показуємо секцію meteo замість RGB-сегмента.
     constexpr uint32_t RGB_IDLE_TIMEOUT_MS = 1000;
@@ -230,7 +225,7 @@ namespace
 
     void updateLightValueOnScreenTask(void *pvParams)
     {
-        log_.i_always("== updateLightValueOnScreenTask ==");
+        log_.i("== updateLightValueOnScreenTask ==");
         while (true)
         {
             const bool lightConnected = lightHandler.getStatus() == light::Status::CONNECTED;

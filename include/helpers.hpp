@@ -1,6 +1,5 @@
 #pragma once
 
-#include <stdio.h>
 #include "logger.hpp"
 
 #define BYTE_TO_BINARY_PATTERN "%c%c%c%c%c%c%c%c"

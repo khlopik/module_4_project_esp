@@ -1,6 +1,5 @@
 #pragma once
 
-#include <stdint.h>
 #include "driver/gpio.h"
 #include "led_strip.h"
 

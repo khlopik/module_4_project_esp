@@ -1,6 +1,5 @@
 #pragma once
 
-#include "freertos/FreeRTOS.h"
 #include "button_gpio.h"
 #include "driver/gpio.h"
 #include "logger.hpp"
