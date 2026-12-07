@@ -37,7 +37,6 @@ namespace rtc
         void resetAndRun();
         void update();
         void setTime(uint8_t *data);
-        void printTime();
         Status getStatus() const;
         // Чи системний час уже був встановлений (синхронізацією або вручну).
         bool isSystemTimeSet() const;
@@ -59,6 +58,6 @@ namespace rtc
         Status status_ = Status::UNKNOWN;
         uint8_t errorCount_ = 0;
         bool systemTimeSet_ = false;
-        logger::Logger log_{"RTC", logger::LogLevel::ERRORS};
+        logger::Logger log_{"RTC", logger::LogLevel::SILENT};
     };
 }

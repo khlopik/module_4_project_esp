@@ -100,15 +100,6 @@ namespace rtc
         i2cHandler_->transmit(devHandle_, data, 8, TIMEOUT);
     }
 
-    void RTCHandler::printTime()
-    {
-        time_t currentTime;
-        time(&currentTime);
-        tm timeInfo = {};
-        localtime_r(&currentTime, &timeInfo);
-        log_.i("DateTime: %d-%d-%d %s%d:%s%d:%s%d", timeInfo.tm_year, timeInfo.tm_mon + 1, timeInfo.tm_mday, timeInfo.tm_hour < 10 ? "0" : "", timeInfo.tm_hour, timeInfo.tm_min < 10 ? "0" : "", timeInfo.tm_min, timeInfo.tm_sec < 10 ? "0" : "", timeInfo.tm_sec);
-    }
-
     Status RTCHandler::getStatus() const
     {
         return status_;

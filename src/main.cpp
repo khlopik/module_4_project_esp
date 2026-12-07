@@ -16,6 +16,7 @@
 #include <time.h>
 #include <sys/time.h>
 #include "console.hpp"
+#include "commands.hpp"
 #include "logger.hpp"
 
 namespace
@@ -126,8 +127,9 @@ namespace
                 // інакше метео-значення намалюються поверх нього.
                 if (!dashboard::isRgbSectionVisible())
                 {
+                    const uint32_t tempDdivider = helpers::pow10_u32(meteoConfig::tempDecimalPlaces);
                     dashboard::updateMeteoSection(screenHandler, dashboardHandles,
-                                                  temp / 10, temp % 10,
+                                                  temp / tempDdivider, temp % tempDdivider,
                                                   static_cast<int32_t>(hum / 10), hum % 10,
                                                   static_cast<int32_t>(pres), meteoAvailable);
                 }
@@ -296,49 +298,6 @@ namespace
             vTaskDelay(pdMS_TO_TICKS(lightConfig::refreshIntervalMs));
         }
     }
-
-    void onUserCommand(console::Command cmd)
-    {
-        switch (cmd)
-        {
-        case console::Command::HELP:
-            log_.i("Here is some help!");
-            break;
-        case console::Command::SET_DATETIME:
-            ESP_LOGI("CMD", "Enter new date and time in the following format: YYYY-MM-DD HH:mm:ss");
-            consoleHandler.setInputMode(console::InputMode::INPUT);
-            break;
-        default:
-            break;
-        }
-    }
-    void onUserInput(const char *line)
-    {
-        log_.i("User line is %s", line);
-        int y, mo, d, h, mi, s;
-        if (sscanf(line, "%d-%d-%d %d:%d:%d", &y, &mo, &d, &h, &mi, &s) == 6 &&
-            mo >= 1 && mo <= 12 && d >= 1 && d <= 31 && h < 24 && mi < 60 && s < 60 && y >= 2000 && y <= 2099)
-        {
-            rtcHandler.resetAndRun();
-            uint8_t timeData[8] = {
-                0x00,
-                helpers::valueToBcd(s),
-                helpers::valueToBcd(mi),
-                helpers::valueToBcd(h),
-                helpers::valueToBcd(1),
-                helpers::valueToBcd(h),
-                helpers::valueToBcd(mo),
-                helpers::valueToBcd(y - 2000),
-            };
-            rtcHandler.setTime(timeData);
-            rtcHandler.update();
-            rtcHandler.syncSystemTime();
-        }
-        else
-        {
-            ESP_LOGE("CMD", "Invalid format for the date/time: YYYY-MM-DD HH:mm:ss");
-        }
-    }
 } // namespace
 
 void setup()
@@ -363,12 +322,13 @@ void setup()
 
     lightHandler.init(&i2cHandler);
     rtcHandler.init(&i2cHandler);
+    commands::init({&meteoHandler, &lightHandler, &rtcHandler, &consoleHandler});
 
     // i2cHandler.scan();
 
     consoleHandler.init();
-    consoleHandler.setCallbackOnCommand(&onUserCommand);
-    consoleHandler.setCallbackOnInput(&onUserInput);
+    consoleHandler.setCallbackOnCommand(&commands::onUserCommand);
+    consoleHandler.setCallbackOnInput(&commands::onUserInput);
 
     rtcHandler.update();
 

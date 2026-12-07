@@ -51,7 +51,15 @@ namespace console
                 continue;
             }
 
-            if (index < LINE_BUFFER_SIZE - 1)
+            if ((ch == '\b' || ch == 0x7F) && index > 0)
+            {
+                index--;
+                std::printf("\b \b");
+                std::fflush(stdout);
+                continue;
+            }
+
+            if (index < LINE_BUFFER_SIZE - 1 && ch >= ' ')
             {
                 line[index++] = static_cast<char>(ch);
                 std::putchar(ch);

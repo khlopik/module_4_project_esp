@@ -25,6 +25,6 @@ namespace i2c
         // Залишено для навчальних цілей: він дає явний контроль над таймаутом
         // очікування та зручні логи перевірок у єдиному місці.
         SemaphoreHandle_t mutex_ = nullptr;
-        logger::Logger log_{"I2C", logger::LogLevel::ERRORS};
+        logger::Logger log_{"I2C", logger::LogLevel::SILENT};
     };
 } // namespace i2c
