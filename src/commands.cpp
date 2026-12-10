@@ -23,7 +23,7 @@ namespace
 
     void printIfLightModuleMissing()
     {
-        if (deps.light->getStatus() != light::Status::CONNECTED)
+        if (deps.light->getStatus() != i2c::Status::CONNECTED)
         {
             ESP_LOGE("CMD", "Lightness module is not connected. You cannot get any meteo data!");
         }
@@ -109,7 +109,7 @@ namespace
 
     void printLightness()
     {
-        if (deps.light->getStatus() != light::Status::CONNECTED)
+        if (deps.light->getStatus() != i2c::Status::CONNECTED)
         {
             return;
         }

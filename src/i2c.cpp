@@ -48,6 +48,16 @@ namespace i2c
         return masterBus_;
     }
 
+    esp_err_t I2CHandler::addDevice(const i2c_device_config_t *devConfig, i2c_master_dev_handle_t *devHandle)
+    {
+        esp_err_t ret = i2c_master_bus_add_device(masterBus_, devConfig, devHandle);
+        if (ret != ESP_OK)
+        {
+            log_.e("Adding device to masterbus has been failed!");
+        }
+        return ret;
+    }
+
     void I2CHandler::scan()
     {
         for (uint8_t addr = 0x03; addr < 0x78; addr++)
@@ -171,5 +181,38 @@ namespace i2c
 
         log_.e("I2C Mutex timeout error.");
         return ESP_ERR_TIMEOUT;
+    }
+
+    I2CDevice::I2CDevice(I2CHandler &bus, uint16_t address)
+        : bus_{bus}, address_{address} {}
+
+    bool I2CDevice::init()
+    {
+        i2c_device_config_t config = {};
+        config.dev_addr_length = I2C_ADDR_BIT_LEN_7;
+        config.device_address = address_;
+        config.scl_speed_hz = i2cConfig::clockSpeedHz;
+
+        return bus_.addDevice(&config, &handle_) == ESP_OK;
+    }
+
+    void I2CDevice::setTimeout(int timeout)
+    {
+        timeout_ = timeout;
+    }
+
+    esp_err_t I2CDevice::transmit(const uint8_t *data, size_t size)
+    {
+        return bus_.transmit(handle_, data, size, timeout_);
+    }
+
+    esp_err_t I2CDevice::transmitReceive(const uint8_t *sendData, size_t sendSize, uint8_t *receiveData, size_t receiveSize)
+    {
+        return bus_.transmitReceive(handle_, sendData, sendSize, receiveData, receiveSize, timeout_);
+    }
+
+    esp_err_t I2CDevice::receive(uint8_t *data, size_t size)
+    {
+        return bus_.receive(handle_, data, size, timeout_);
     }
 }

@@ -33,8 +33,9 @@ namespace
         .pressureDecimalPlaces = 0,
     };
     meteo::MeteoHandler meteoHandler;
-    light::LightHandler lightHandler;
     i2c::I2CHandler i2cHandler;
+    light::LightHandler lightHandler{i2cHandler};
+
     rtc::RTCHandler rtcHandler;
     screen::ScreenHandler screenHandler;
 
@@ -228,7 +229,7 @@ namespace
         log_.i("== updateLightValueOnScreenTask ==");
         while (true)
         {
-            const bool lightConnected = lightHandler.getStatus() == light::Status::CONNECTED;
+            const bool lightConnected = lightHandler.getStatus() == i2c::Status::CONNECTED;
             const uint32_t lightValue = lightHandler.getValue();
 
             // Секцією світла керує dashboard: він сам вирішує, що показувати
@@ -262,7 +263,7 @@ void setup()
 
     meteoHandler.init(&i2cHandler, meteoHandlerConfig);
 
-    lightHandler.init(&i2cHandler);
+    lightHandler.init();
     rtcHandler.init(&i2cHandler);
     commands::init({&meteoHandler, &lightHandler, &rtcHandler, &consoleHandler});
 

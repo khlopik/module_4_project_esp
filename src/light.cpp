@@ -3,32 +3,19 @@
 
 namespace light
 {
-    void LightHandler::init(i2c::I2CHandler *i2cHandler)
+    LightHandler::LightHandler(i2c::I2CHandler &bus)
+        : device_{bus, lightConfig::i2cAddress} {}
+
+    void LightHandler::init()
     {
-        log_.i("== init() ==");
-        i2cHandler_ = i2cHandler;
-        if (!i2cHandler_)
+        if (!device_.init())
         {
-            log_.e("i2cHandler has not been passed!");
-            return;
-        }
-
-        i2c_device_config_t devConfig = {};
-        devConfig.dev_addr_length = I2C_ADDR_BIT_LEN_7;
-        devConfig.device_address = lightConfig::i2cAddress;
-        devConfig.scl_speed_hz = i2cConfig::clockSpeedHz;
-
-        esp_err_t ret;
-        ret = i2c_master_bus_add_device(i2cHandler_->getMasterBus(), &devConfig, &devHandle_);
-        if (ret != ESP_OK)
-        {
-            log_.e("Initialization has been failed!");
-            return;
+            abort();
         }
 
         if (initializeSensor())
         {
-            status_ = Status::CONNECTED;
+            status_ = i2c::Status::CONNECTED;
             // Читаємо перше вимірювання теж синхронно: інакше до першого
             // проходу задачі на екрані було б нульове значення.
             readValue();
@@ -46,16 +33,7 @@ namespace light
 
     bool LightHandler::sendCommand(uint8_t cmd)
     {
-        if (!devHandle_)
-        {
-            log_.e("The light sensor device has not been initialized!");
-            return false;
-        }
-
-        uint8_t commands[1] = {cmd};
-
-        esp_err_t ret;
-        ret = i2cHandler_->transmit(devHandle_, commands, sizeof(commands), I2C_TIMEOUT);
+        esp_err_t ret = device_.transmit(&cmd, 1);
         if (ret != ESP_OK)
         {
             log_.e("Sending command has been failed!");
@@ -95,10 +73,10 @@ namespace light
 
     void LightHandler::updateValueLoop()
     {
-        log_.i_always("== updateValueLoop ==");
-        bool initialized = status_ == Status::CONNECTED;
-        log_.i_always("initialized: %s", initialized ? "TRUE" : "FALSE");
-        log_.i_always("status_: %d", status_);
+        log_.i("== updateValueLoop ==");
+        bool initialized = status_ == i2c::Status::CONNECTED;
+        log_.i("initialized: %s", initialized ? "TRUE" : "FALSE");
+        log_.i("status_: %d", status_);
 
         while (true)
         {
@@ -109,7 +87,7 @@ namespace light
                 initialized = initializeSensor();
                 if (!initialized)
                 {
-                    status_ = Status::DISCONNECTED;
+                    status_ = i2c::Status::DISCONNECTED;
                     vTaskDelay(pdMS_TO_TICKS(INIT_RETRY_INTERVAL_MS));
                     continue;
                 }
@@ -132,23 +110,22 @@ namespace light
     bool LightHandler::readValue()
     {
         uint8_t data[2] = {0};
-        esp_err_t ret = i2cHandler_->receive(devHandle_, data, sizeof(data), I2C_TIMEOUT);
-        if (ret != ESP_OK)
+        if (device_.receive(data, sizeof(data)) != ESP_OK)
         {
             log_.e("Failed to send read request!");
             ++errorCount_;
-            if (errorCount_ >= MAX_ERROR_COUNT && status_ != Status::DISCONNECTED)
+            if (errorCount_ >= MAX_ERROR_COUNT && status_ != i2c::Status::DISCONNECTED)
             {
-                status_ = Status::DISCONNECTED;
+                status_ = i2c::Status::DISCONNECTED;
                 log_.e("Light sensor module is not responding");
             }
             return false;
         }
 
         errorCount_ = 0;
-        if (status_ != Status::CONNECTED)
+        if (status_ != i2c::Status::CONNECTED)
         {
-            status_ = Status::CONNECTED;
+            status_ = i2c::Status::CONNECTED;
             log_.i("Light sensor module has been connected");
         }
 
@@ -165,7 +142,7 @@ namespace light
         return value_;
     }
 
-    Status LightHandler::getStatus() const
+    i2c::Status LightHandler::getStatus() const
     {
         return status_;
     }
