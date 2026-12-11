@@ -11,7 +11,7 @@ namespace button
     class ButtonHandler
     {
     public:
-        void init(gpio_num_t pin, uint32_t shortPressTime, int activeLevel);
+        void init(gpio_num_t pin, uint16_t shortPressTime, uint8_t activeLevel);
         void setOnPressCallback(EventCallback cb);
         void setOnReleaseCallback(EventCallback cb);
 

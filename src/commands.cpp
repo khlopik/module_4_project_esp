@@ -1,5 +1,6 @@
 #include "commands.hpp"
 #include "helpers.hpp"
+#include <cstdlib>
 
 namespace
 {
@@ -61,8 +62,8 @@ namespace
         int32_t tempScaled = deps.meteo->getTempScaled();
         char sign = tempScaled >= 0 ? '+' : '-';
         uint32_t divider = helpers::pow10_u32(meteoConfig::tempDecimalPlaces);
-        int16_t intPart = tempScaled / divider;
-        uint16_t fracPart = tempScaled % divider;
+        uint16_t intPart = static_cast<uint16_t>(std::abs(tempScaled) / divider);
+        uint16_t fracPart = static_cast<uint16_t>(std::abs(tempScaled) % divider);
         if (meteoConfig::tempDecimalPlaces > 0)
         {
             ESP_LOGI("CMD", "Current temperature is %c%d.%0*u °C", sign, intPart, meteoConfig::tempDecimalPlaces, fracPart);
@@ -82,8 +83,8 @@ namespace
 
         int32_t humidScaled = deps.meteo->getHumScaled();
         uint32_t divider = helpers::pow10_u32(meteoConfig::humidDecimalPlaces);
-        int16_t intPart = humidScaled / divider;
-        uint16_t fracPart = humidScaled % divider;
+        uint16_t intPart = static_cast<uint16_t>(humidScaled / divider);
+        uint16_t fracPart = static_cast<uint16_t>(humidScaled % divider);
         if (meteoConfig::humidDecimalPlaces > 0)
         {
             ESP_LOGI("CMD", "Current humidity is %d.%0*u %", intPart, meteoConfig::humidDecimalPlaces, fracPart);
@@ -103,8 +104,8 @@ namespace
 
         int32_t presScaled = deps.meteo->getPresScaled();
         uint32_t divider = helpers::pow10_u32(meteoConfig::pressureDecimalPlaces);
-        int16_t intPart = presScaled / divider;
-        uint16_t fracPart = presScaled % divider;
+        uint16_t intPart = static_cast<uint16_t>(presScaled / divider);
+        uint16_t fracPart = static_cast<uint16_t>(presScaled % divider);
         if (meteoConfig::pressureDecimalPlaces > 0)
         {
             ESP_LOGI("CMD", "Current pressure is %d.%0*u mmHg", intPart, meteoConfig::pressureDecimalPlaces, fracPart);
@@ -212,8 +213,9 @@ namespace commands
 
     void onUserInput(const char *line)
     {
-        int y, mo, d, h, mi, s;
-        if (sscanf(line, "%d-%d-%d %d:%d:%d", &y, &mo, &d, &h, &mi, &s) == 6 &&
+        uint16_t y;
+        uint8_t mo, d, h, mi, s;
+        if (sscanf(line, "%hu-%hhu-%hhu %hhu:%hhu:%hhu", &y, &mo, &d, &h, &mi, &s) == 6 &&
             mo >= 1 && mo <= 12 && d >= 1 && d <= 31 && h < 24 && mi < 60 && s < 60 && y >= 2000 && y <= 2099)
         {
             deps.rtc->resetAndRun();
@@ -225,7 +227,7 @@ namespace commands
                 helpers::valueToBcd(1),
                 helpers::valueToBcd(d),
                 helpers::valueToBcd(mo),
-                helpers::valueToBcd(y - 2000),
+                helpers::valueToBcd(static_cast<uint8_t>(y - 2000)),
             };
             deps.rtc->setTime(timeData);
             deps.rtc->update();

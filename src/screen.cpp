@@ -406,7 +406,7 @@ namespace screen
             uint16_t contentWidth = 0;
             for (uint8_t i = 0; i < slot.textLength; ++i)
             {
-                contentWidth += charWidth + gapWidth;
+                contentWidth += static_cast<uint16_t>(charWidth + gapWidth);
             }
             if (contentWidth > 0)
             {
@@ -580,7 +580,7 @@ namespace screen
             uint16_t totalWidth = 0;
             for (uint8_t i = 0; i < slot.rectCount; ++i)
             {
-                totalWidth += static_cast<uint16_t>(slot.rects[i].width) + slot.config.gapWidth;
+                totalWidth += static_cast<uint16_t>(slot.rects[i].width + slot.config.gapWidth);
             }
 
             // Поле не звужується: maxWidth запам'ятовує найширший зі зображених станів.
@@ -709,7 +709,7 @@ namespace screen
         uint8_t digitCount = 0;
         do
         {
-            digits[digitCount++] = currentDigit % 10;
+            digits[digitCount++] = static_cast<uint8_t>(currentDigit % 10);
             currentDigit /= 10;
         } while (currentDigit > 0);
 
@@ -724,7 +724,7 @@ namespace screen
         }
 
         // Цифри завжди MSB-first (найстарша перша), напрямок впливає лише на позиціонування.
-        for (int8_t i = digitCount - 1; i >= 0; --i)
+        for (int8_t i = static_cast<int8_t>(digitCount - 1); i >= 0; --i)
         {
             slot.rects[slot.rectCount++] = symbols::getDigitRect(digits[i], slot.config.size);
         }
@@ -737,12 +737,12 @@ namespace screen
         uint8_t digitCount = 0;
         for (uint8_t i = 0; i < slot.config.decimalPlaces; ++i)
         {
-            digits[digitCount++] = currentDigit == 0 ? 0 : currentDigit % 10;
+            digits[digitCount++] = static_cast<uint8_t>(currentDigit == 0 ? 0 : currentDigit % 10);
             currentDigit /= 10;
         }
 
         // Цифри завжди MSB-first (найстарша перша), напрямок впливає лише на позиціонування.
-        for (int8_t i = digitCount - 1; i >= 0; --i)
+        for (int8_t i = static_cast<int8_t>(digitCount - 1); i >= 0; --i)
         {
             slot.rects[slot.rectCount++] = symbols::getDigitRect(digits[i], slot.config.size);
         }
@@ -789,8 +789,8 @@ namespace screen
         }
 
         const uint8_t startPage = startY / 8;
-        const uint8_t endPage = (startY + rect.height - 1) / 8;
-        const uint8_t endX = static_cast<uint8_t>(startX) + rect.width - 1;
+        const uint8_t endPage = static_cast<uint8_t>((startY + rect.height - 1) / 8);
+        const uint8_t endX = static_cast<uint8_t>(startX + rect.width - 1);
         const uint8_t startPageShift = startY % 8;
         const uint8_t endPageShift = (startY + rect.height) % 8;
 
@@ -946,9 +946,9 @@ namespace screen
         firstDirtyCol_ = NOT_SET;
         lastDirtyCol_ = NOT_SET;
 
-        for (size_t page = 0; page < PAGE_COUNT; ++page)
+        for (uint8_t page = 0; page < PAGE_COUNT; ++page)
         {
-            for (size_t col = 0; col < COL_COUNT; ++col)
+            for (uint8_t col = 0; col < COL_COUNT; ++col)
             {
                 dirty_[page][col] = screenBuf_[page][col] != virtualBuf_[page][col];
                 if (dirty_[page][col])
@@ -999,9 +999,9 @@ namespace screen
         uint8_t emptyColCounter = 0;
         bool hitCombineLimit = false;
 
-        for (size_t page = firstDirtyPage_; page <= lastDirtyPage_; ++page)
+        for (uint8_t page = firstDirtyPage_; page <= lastDirtyPage_; ++page)
         {
-            for (size_t col = firstDirtyCol_; col <= lastDirtyCol_; ++col)
+            for (uint8_t col = firstDirtyCol_; col <= lastDirtyCol_; ++col)
             {
                 if (!dirty_[page][col])
                 {
@@ -1111,7 +1111,7 @@ namespace screen
             for (uint8_t i = 0; i < rangeCount; ++i)
             {
                 log_.i("Sending update for range %d", i);
-                uint16_t buffSize = (editRanges[i].endCol - editRanges[i].startCol + 1) * (editRanges[i].endPage - editRanges[i].startPage + 1);
+                uint16_t buffSize = static_cast<uint16_t>((editRanges[i].endCol - editRanges[i].startCol + 1) * (editRanges[i].endPage - editRanges[i].startPage + 1));
                 if (sendCommand({0x20, 0x00}) != ESP_OK)
                 {
                     return;

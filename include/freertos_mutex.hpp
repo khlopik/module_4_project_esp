@@ -14,10 +14,10 @@ namespace mutex
         {
             if (mutex_ != nullptr)
             {
-                uint64_t startTime = esp_timer_get_time();
+                uint64_t startTime = static_cast<uint64_t>(esp_timer_get_time());
                 log_.i("Before xSemaphoreTake....");
                 locked_ = (xSemaphoreTake(mutex_, ticksToWait) == pdTRUE);
-                uint64_t endTime = esp_timer_get_time();
+                uint64_t endTime = static_cast<uint64_t>(esp_timer_get_time());
                 log_.i("After xSemaphoreTake...");
                 log_.i("Total xSemaphoreTake time: %llu ms", (endTime - startTime) / 1000);
             }

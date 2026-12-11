@@ -131,7 +131,7 @@ namespace light
 
         log_.i("Received data: 0x%02X 0x%02X", data[0], data[1]);
         uint32_t rawValue = (static_cast<uint32_t>(data[0]) << 8) | static_cast<uint32_t>(data[1]);
-        value_ = static_cast<uint32_t>(rawValue) / 1.2; // Convert raw value to lux
+        value_ = static_cast<uint32_t>(rawValue / 1.2); // Convert raw value to lux
         log_.i("Light value: %u", value_);
 
         return true;

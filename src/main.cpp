@@ -3,7 +3,6 @@
 #include "button.hpp"
 #include "led.hpp"
 #include "uart.hpp"
-#include "esp_log.h"
 #include "config.hpp"
 #include "i2c.hpp"
 #include "screen.hpp"
@@ -257,7 +256,6 @@ void setup()
     screenHandler.sendUpdates();
 
     meteoHandler.init();
-
     lightHandler.init();
     rtcHandler.init();
     commands::init({&meteoHandler, &lightHandler, &rtcHandler, &screenHandler, &consoleHandler});
@@ -274,7 +272,6 @@ void setup()
     {
         abort();
     }
-
     if (xTaskCreate(&updateDateTime, "UpdateTime", 4096, NULL, 2, NULL) != pdPASS)
     {
         abort();

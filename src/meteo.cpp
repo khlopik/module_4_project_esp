@@ -236,7 +236,7 @@ namespace meteo
 
         tempScaled_ = helpers::roundDiv10(temp);
         humidScaled_ = (hum * 10) / (1024);
-        constexpr uint32_t presK = 256 * 100 / meteoConfig::gPaToMmHg;
+        constexpr uint32_t presK = static_cast<uint32_t>(256 * 100 / meteoConfig::gPaToMmHg);
         pressureScaled_ = pres / presK;
         log_.i("adc_P: i32=%" PRId32, adc_P);
         log_.i("adc_T: i32=%" PRId32, adc_T);

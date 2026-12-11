@@ -96,7 +96,7 @@ namespace dashboard
 
             for (uint8_t row = 0; row < 3; ++row)
             {
-                const uint8_t barY = RGB_SECTION_Y + row * RGB_ROW_HEIGHT + RGB_BAR_Y_OFFSET;
+                const uint8_t barY = static_cast<uint8_t>(RGB_SECTION_Y + row * RGB_ROW_HEIGHT + RGB_BAR_Y_OFFSET);
                 symbols::Rect frameRect = getFrameRect(frameData, frameMask, RGB_BAR_WIDTH, RGB_BAR_HEIGHT);
                 handler.updateVirtualScreen(frameRect, RGB_BAR_X, barY);
             }

@@ -11,8 +11,8 @@ typedef std::array<char, MAX_VALUE_CHARS> string_value_t;
 namespace buttonConfig
 {
     constexpr gpio_num_t pin = GPIO_NUM_7;
-    constexpr uint32_t shortPressTimeMs = 50;
-    constexpr int activeLevel = 0;
+    constexpr uint16_t shortPressTimeMs = 50;
+    constexpr uint8_t activeLevel = 0;
 }
 
 namespace uartConfig

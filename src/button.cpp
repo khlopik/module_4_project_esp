@@ -6,7 +6,7 @@
 
 namespace button
 {
-    void ButtonHandler::init(gpio_num_t pin, uint32_t shortPressTime, int activeLevel)
+    void ButtonHandler::init(gpio_num_t pin, uint16_t shortPressTime, uint8_t activeLevel)
     {
         button_config_t btnConfig = {};
         btnConfig.short_press_time = shortPressTime;

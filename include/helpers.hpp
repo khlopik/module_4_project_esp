@@ -76,7 +76,7 @@ namespace helpers
 
     inline uint8_t bcdToValue(uint8_t bcd)
     {
-        return ((bcd >> 4) * 10) + (bcd & 0xF);
+        return static_cast<uint8_t>(((bcd >> 4) * 10) + (bcd & 0xF));
     }
 
     inline uint8_t valueToBcd(uint8_t value)
