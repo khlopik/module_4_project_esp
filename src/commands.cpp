@@ -29,6 +29,14 @@ namespace
         }
     }
 
+    void printIfScreenModuleMissing()
+    {
+        if (deps.screen->getStatus() != i2c::Status::CONNECTED)
+        {
+            ESP_LOGE("CMD", "Screen module is not connected. You cannot see any information!");
+        }
+    }
+
     void printDateTime()
     {
         time_t currentTime;
@@ -189,6 +197,7 @@ namespace commands
             printIfRtcModuleMissing();
             printIfMeteoModuleMissing();
             printIfLightModuleMissing();
+            printIfScreenModuleMissing();
             printDateTime();
             printTemperature();
             printHumidity();

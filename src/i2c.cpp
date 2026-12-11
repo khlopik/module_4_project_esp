@@ -3,6 +3,7 @@
 #include "config.hpp"
 #include "esp_log.h"
 #include "freertos_mutex.hpp"
+#include <cstdlib>
 
 namespace i2c
 {
@@ -41,6 +42,14 @@ namespace i2c
 
         ESP_ERROR_CHECK(i2c_new_master_bus(&bus_cfg, &masterBus_));
         mutex_ = xSemaphoreCreateMutex();
+        if (mutex_ == nullptr)
+        {
+            // Мьютекс шини обов'язковий: без нього всі I2C-операції мовчки
+            // повертатимуть таймаут, тобто вся шина виглядатиме живою, але
+            // не працюватиме.
+            log_.e("Mutex has not been created!");
+            abort();
+        }
     }
 
     i2c_master_bus_handle_t I2CHandler::getMasterBus() const

@@ -32,7 +32,7 @@ namespace
     light::LightHandler lightHandler{i2cHandler};
 
     rtc::RTCHandler rtcHandler{i2cHandler};
-    screen::ScreenHandler screenHandler;
+    screen::ScreenHandler screenHandler{i2cHandler};
 
     dashboard::Handles dashboardHandles;
     console::ConsoleHandler consoleHandler;
@@ -252,7 +252,7 @@ void setup()
     log_.i_always("== SETUP() ==");
     uartHandler.setCallback(&onSTMCommand);
 
-    screenHandler.init(&i2cHandler);
+    screenHandler.init();
     dashboardHandles = dashboard::init(screenHandler);
     screenHandler.sendUpdates();
 
@@ -260,7 +260,7 @@ void setup()
 
     lightHandler.init();
     rtcHandler.init();
-    commands::init({&meteoHandler, &lightHandler, &rtcHandler, &consoleHandler});
+    commands::init({&meteoHandler, &lightHandler, &rtcHandler, &screenHandler, &consoleHandler});
 
     // i2cHandler.scan();
 

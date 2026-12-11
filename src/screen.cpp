@@ -1,5 +1,6 @@
 #include "screen.hpp"
 #include "config.hpp"
+#include <cstdlib>
 #include <cstring>
 #include "freertos/FreeRTOS.h"
 #include "esp_timer.h"
@@ -12,32 +13,23 @@
 // https://cdn-shop.adafruit.com/datasheets/SSD1306.pdf
 namespace screen
 {
-    void ScreenHandler::init(i2c::I2CHandler *i2cHandler)
-    {
-        i2cHandler_ = i2cHandler;
-        if (!i2cHandler_)
-        {
-            log_.e("i2cHandler has not been passed!");
-            return;
-        }
-        i2c_device_config_t devConfig = {};
-        devConfig.dev_addr_length = I2C_ADDR_BIT_LEN_7;
-        devConfig.device_address = lcdConfig::i2cAddress;
-        devConfig.scl_speed_hz = i2cConfig::clockSpeedHz;
+    ScreenHandler::ScreenHandler(i2c::I2CHandler &bus)
+        : device_{bus, lcdConfig::i2cAddress} {}
 
-        esp_err_t ret;
-        ret = i2c_master_bus_add_device(i2cHandler_->getMasterBus(), &devConfig, &devHandle_);
-        if (ret != ESP_OK)
+    void ScreenHandler::init()
+    {
+        if (!device_.init())
         {
             log_.e("Initialization has failed!");
-            return;
+            abort();
         }
+        initialized_ = true;
 
         mutex_ = xSemaphoreCreateMutex();
         if (mutex_ == nullptr)
         {
             log_.e("Mutex has not been created!");
-            return;
+            abort();
         }
 
         sendCommand({CMD_SET_MUX_RATIO, 0x3F});
@@ -55,9 +47,32 @@ namespace screen
         sendCommand({CMD_DISPLAY_ON});
     }
 
+    esp_err_t ScreenHandler::transmitToDevice(const uint8_t *data, size_t size)
+    {
+        esp_err_t ret = device_.transmit(data, size);
+        if (ret != ESP_OK)
+        {
+            ++errorCount_;
+            if (errorCount_ >= MAX_ERROR_COUNT && status_ != i2c::Status::DISCONNECTED)
+            {
+                status_ = i2c::Status::DISCONNECTED;
+                log_.e("Screen module is not responding");
+            }
+            return ret;
+        }
+
+        errorCount_ = 0;
+        if (status_ != i2c::Status::CONNECTED)
+        {
+            status_ = i2c::Status::CONNECTED;
+            log_.i("Screen module has been connected");
+        }
+        return ret;
+    }
+
     esp_err_t ScreenHandler::sendCommand(std::initializer_list<uint8_t> bytes)
     {
-        if (!devHandle_)
+        if (!initialized_)
         {
             log_.e("The sdd1306 device has not been initialized!");
             return ESP_FAIL;
@@ -73,7 +88,7 @@ namespace screen
         };
         memcpy(&cmd[1], bytes.begin(), bytes.size());
         esp_err_t ret;
-        ret = i2cHandler_->transmit(devHandle_, cmd, sizeof(cmd), TIMEOUT);
+        ret = transmitToDevice(cmd, sizeof(cmd));
         if (ret != ESP_OK)
         {
             log_.e("Command transmit has been failed!");
@@ -915,7 +930,7 @@ namespace screen
         }
         uint8_t cmd[1025] = {0x40};
         esp_err_t ret;
-        ret = i2cHandler_->transmit(devHandle_, cmd, sizeof(cmd), TIMEOUT);
+        ret = transmitToDevice(cmd, sizeof(cmd));
         if (ret != ESP_OK)
         {
             log_.e("Clear screen transmit has been failed!");
@@ -1120,7 +1135,7 @@ namespace screen
                 log_.i("New buffer size: %d", buffSize);
                 esp_err_t ret;
                 log_.i("Transmitting data...");
-                ret = i2cHandler_->transmit(devHandle_, cmd, sizeof(cmd), TIMEOUT);
+                ret = transmitToDevice(cmd, sizeof(cmd));
                 if (ret != ESP_OK)
                 {
                     log_.e("Graphic data transmit has been failed!");
@@ -1140,5 +1155,10 @@ namespace screen
         } // mutex
         uint64_t endTime = esp_timer_get_time();
         log_.i("Total update time: %llu ms", (endTime - startTime) / 1000);
+    }
+
+    i2c::Status ScreenHandler::getStatus() const
+    {
+        return status_;
     }
 }

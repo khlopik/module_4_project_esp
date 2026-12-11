@@ -1,7 +1,6 @@
 #pragma once
 
 #include <stdio.h>
-#include "driver/i2c_master.h"
 #include "freertos/FreeRTOS.h"
 #include <initializer_list>
 #include "symbols.hpp"
@@ -178,7 +177,8 @@ namespace screen
     class ScreenHandler
     {
     public:
-        void init(i2c::I2CHandler *i2cHandler);
+        explicit ScreenHandler(i2c::I2CHandler &bus);
+        void init();
         // void sendCommand(uint8_t *data, uint8_t size);
         esp_err_t sendCommand(std::initializer_list<uint8_t> bytes);
         ValueHandle createValueField(ValueFieldConfig &config);
@@ -195,6 +195,7 @@ namespace screen
         void clearValueField(ValueHandle handle);
         void clearScreen();
         void sendUpdates();
+        i2c::Status getStatus() const;
 
     private:
         static constexpr uint8_t PAGE_COUNT = 8;
@@ -207,6 +208,9 @@ namespace screen
 
         static constexpr uint8_t MAX_VALUE_FIELDS = 12;
         static constexpr uint8_t MAX_VALUE_BARS = 5;
+
+        // Кількість невдалих спроб поспіль, після яких модуль вважається відсутнім.
+        static constexpr uint8_t MAX_ERROR_COUNT = 3;
 
         static constexpr uint8_t CMD_SET_MUX_RATIO = 0xA8;
         static constexpr uint8_t CMD_DISPLAY_OFFSET = 0xD3;
@@ -228,10 +232,11 @@ namespace screen
         uint8_t firstDirtyCol_ = NOT_SET;
         uint8_t lastDirtyCol_ = NOT_SET;
 
-        // Таймаут I2C-операцій у мілісекундах (як очікує драйвер i2c_master).
-        static constexpr int TIMEOUT = 500;
-        i2c::I2CHandler *i2cHandler_ = nullptr;
-        i2c_master_dev_handle_t devHandle_;
+        i2c::I2CDevice device_;
+        // Чи вдалося зареєструвати пристрій на шині та виконати ініціалізацію.
+        bool initialized_ = false;
+        i2c::Status status_ = i2c::Status::UNKNOWN;
+        uint8_t errorCount_ = 0;
         uint8_t screenBuf_[PAGE_COUNT][COL_COUNT] = {};
         uint8_t virtualBuf_[PAGE_COUNT][COL_COUNT] = {};
         bool dirty_[PAGE_COUNT][COL_COUNT] = {};
@@ -246,6 +251,8 @@ namespace screen
         SemaphoreHandle_t mutex_ = nullptr;
 
         void compareChanges();
+        // Передає дані на дисплей та оновлює стан доступності модуля.
+        esp_err_t transmitToDevice(const uint8_t *data, size_t size);
         void generateRangesToUpdate(EditRange *ranges, uint8_t *count);
         void applyValueFieldToVirtualScreen(ValueFieldSlot &slot);
         void addIntPartToValueFieldSlot(ValueFieldSlot &slot, int32_t intPart);

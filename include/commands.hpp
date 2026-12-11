@@ -4,6 +4,7 @@
 #include "meteo.hpp"
 #include "light.hpp"
 #include "rtc.hpp"
+#include "screen.hpp"
 
 namespace commands
 {
@@ -12,6 +13,7 @@ namespace commands
         meteo::MeteoHandler *meteo;
         light::LightHandler *light;
         rtc::RTCHandler *rtc;
+        screen::ScreenHandler *screen;
         console::ConsoleHandler *console;
     };
 
