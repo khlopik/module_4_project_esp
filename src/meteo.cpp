@@ -7,31 +7,16 @@
 
 namespace meteo
 {
-    void MeteoHandler::init(i2c::I2CHandler *i2cHandler, const MeteoConfig &config)
+    MeteoHandler::MeteoHandler(i2c::I2CHandler &bus)
+        : device_{bus, meteoConfig::i2cAddress} {}
+
+    void MeteoHandler::init()
     {
         log_.i("== init() ==");
-        i2cHandler_ = i2cHandler;
-        if (!i2cHandler_)
+        if (!device_.init())
         {
-            log_.e("i2cHandler has not been passed!");
-            return;
+            abort();
         }
-        i2c_device_config_t devConfig = {};
-        devConfig.dev_addr_length = I2C_ADDR_BIT_LEN_7;
-        devConfig.device_address = meteoConfig::i2cAddress;
-        devConfig.scl_speed_hz = i2cConfig::clockSpeedHz;
-
-        esp_err_t ret;
-        ret = i2c_master_bus_add_device(i2cHandler_->getMasterBus(), &devConfig, &devHandle_);
-        if (ret != ESP_OK)
-        {
-            log_.e("Initialization has failed!");
-            return;
-        }
-
-        tempDecimalPlaces_ = config.tempDecimalPlaces;
-        humidDecimalPlaces_ = config.humidDecimalPlaces;
-        pressureDecimalPlaces_ = config.pressureDecimalPlaces;
 
         // Ініціалізуємо датчик синхронно, до створення задачі оновлення.
         // Тож статус модуля стає відомим одразу, а не лише коли задача
@@ -39,7 +24,7 @@ namespace meteo
         // побачить UNKNOWN і покаже на екрані помилку замість даних.
         if (initializeSensor())
         {
-            status_ = Status::CONNECTED;
+            status_ = i2c::Status::CONNECTED;
             // Читаємо перше вимірювання теж синхронно: інакше до першого
             // проходу задачі на екрані були б нульові значення.
             updateValues();
@@ -62,7 +47,7 @@ namespace meteo
         uint8_t sendData[2] = {reg::CHIP_ID};
         uint8_t receiveData[1];
         esp_err_t ret;
-        ret = i2cHandler_->transmitReceive(devHandle_, sendData, 1, receiveData, 1, TIMEOUT);
+        ret = device_.transmitReceive(sendData, 1, receiveData, 1);
         if (ret != ESP_OK)
         {
             log_.e("Some error occurred: %s", esp_err_to_name(ret));
@@ -80,7 +65,7 @@ namespace meteo
         }
 
         sendData[0] = reg::STATUS;
-        ret = i2cHandler_->transmitReceive(devHandle_, sendData, 1, receiveData, 1, TIMEOUT);
+        ret = device_.transmitReceive(sendData, 1, receiveData, 1);
         if (ret != ESP_OK)
         {
             log_.e("Some error occurred!");
@@ -91,7 +76,7 @@ namespace meteo
         log_.i("Is Calibration copied: %s", isCalReady ? "TRUE" : "FALSE");
         sendData[0] = reg::CAL_DATA_BLOCK1;
         uint8_t calibDataBlock1[26];
-        ret = i2cHandler_->transmitReceive(devHandle_, sendData, 1, calibDataBlock1, 26, TIMEOUT);
+        ret = device_.transmitReceive(sendData, 1, calibDataBlock1, CALIB_DATA_BLOCK1_COUNT);
         if (ret != ESP_OK)
         {
             log_.e("Some error occurred!");
@@ -99,7 +84,7 @@ namespace meteo
         }
         sendData[0] = reg::CAL_DATA_BLOCK2;
         uint8_t calibDataBlock2[7];
-        ret = i2cHandler_->transmitReceive(devHandle_, sendData, 1, calibDataBlock2, 7, TIMEOUT);
+        ret = device_.transmitReceive(sendData, 1, calibDataBlock2, CALIB_DATA_BLOCK2_COUNT);
         if (ret != ESP_OK)
         {
             log_.e("Some error occurred!");
@@ -107,14 +92,14 @@ namespace meteo
         }
         sendData[0] = reg::CONFIG;
         sendData[1] = 0x80;
-        ret = i2cHandler_->transmit(devHandle_, sendData, 2, TIMEOUT);
+        ret = device_.transmit(sendData, 2);
         if (ret != ESP_OK)
         {
             log_.e("Some error occurred!");
             return false;
         }
         log_.i("CONFIG Saved");
-        ret = i2cHandler_->transmitReceive(devHandle_, sendData, 1, receiveData, 1, TIMEOUT);
+        ret = device_.transmitReceive(sendData, 1, receiveData, 1);
         if (ret != ESP_OK)
         {
             log_.e("Some error occurred!");
@@ -123,14 +108,14 @@ namespace meteo
         log_.i("CONFIG: 0b" BYTE_TO_BINARY_PATTERN, BYTE_TO_BINARY(receiveData[0]));
         sendData[0] = reg::CTRL_HUM;
         sendData[1] = 0x01;
-        ret = i2cHandler_->transmit(devHandle_, sendData, 2, TIMEOUT);
+        ret = device_.transmit(sendData, 2);
         if (ret != ESP_OK)
         {
             log_.e("Some error occurred!");
             return false;
         }
         log_.i("CTRL_HUM Saved");
-        ret = i2cHandler_->transmitReceive(devHandle_, sendData, 1, receiveData, 1, TIMEOUT);
+        ret = device_.transmitReceive(sendData, 1, receiveData, 1);
         if (ret != ESP_OK)
         {
             log_.e("Some error occurred!");
@@ -140,14 +125,14 @@ namespace meteo
 
         sendData[0] = reg::CTRL_MEAS;
         sendData[1] = 0x27;
-        ret = i2cHandler_->transmit(devHandle_, sendData, 2, TIMEOUT);
+        ret = device_.transmit(sendData, 2);
         if (ret != ESP_OK)
         {
             log_.e("Some error occurred!");
             return false;
         }
         log_.i("CTRL_MEAS Saved");
-        ret = i2cHandler_->transmitReceive(devHandle_, sendData, 1, receiveData, 1, TIMEOUT);
+        ret = device_.transmitReceive(sendData, 1, receiveData, 1);
         if (ret != ESP_OK)
         {
             log_.e("Some error occurred!");
@@ -207,23 +192,23 @@ namespace meteo
     {
         uint8_t sendData[1] = {reg::RAW_DATA};
         uint8_t receiveData[8];
-        esp_err_t ret = i2cHandler_->transmitReceive(devHandle_, sendData, 1, receiveData, 8, TIMEOUT);
+        esp_err_t ret = device_.transmitReceive(sendData, 1, receiveData, 8);
         if (ret != ESP_OK)
         {
             log_.e("Some error occurred!");
             ++errorCount_;
-            if (errorCount_ >= MAX_ERROR_COUNT && status_ != Status::DISCONNECTED)
+            if (errorCount_ >= MAX_ERROR_COUNT && status_ != i2c::Status::DISCONNECTED)
             {
-                status_ = Status::DISCONNECTED;
+                status_ = i2c::Status::DISCONNECTED;
                 log_.e("Meteo module is not responding");
             }
             return;
         }
 
         errorCount_ = 0;
-        if (status_ != Status::CONNECTED)
+        if (status_ != i2c::Status::CONNECTED)
         {
-            status_ = Status::CONNECTED;
+            status_ = i2c::Status::CONNECTED;
             log_.i("Meteo module has been connected");
         }
 
@@ -334,7 +319,7 @@ namespace meteo
         return pressureScaled_;
     }
 
-    Status MeteoHandler::getStatus() const
+    i2c::Status MeteoHandler::getStatus() const
     {
         return status_;
     }
@@ -353,7 +338,7 @@ namespace meteo
     {
         // Датчик міг бути вже ініціалізований в init() - тоді не робимо цього
         // повторно.
-        bool initialized = (status_ == Status::CONNECTED);
+        bool initialized = (status_ == i2c::Status::CONNECTED);
 
         while (true)
         {
@@ -364,17 +349,17 @@ namespace meteo
                 initialized = initializeSensor();
                 if (!initialized)
                 {
-                    status_ = Status::DISCONNECTED;
+                    status_ = i2c::Status::DISCONNECTED;
                     vTaskDelay(pdMS_TO_TICKS(INIT_RETRY_INTERVAL_MS));
                     continue;
                 }
                 log_.i("Meteo module has been initialized");
             }
 
-            const bool wasConnected = (status_ == Status::CONNECTED);
+            const bool wasConnected = (status_ == i2c::Status::CONNECTED);
             updateValues();
 
-            if (wasConnected && status_ == Status::DISCONNECTED)
+            if (wasConnected && status_ == i2c::Status::DISCONNECTED)
             {
                 // Модуль відпав - скидаємо прапорець ініціалізації, щоб при
                 // його поверненні ми знову перезапустили вимірювання.

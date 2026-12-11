@@ -1,7 +1,6 @@
 #pragma once
 
 #include "config.hpp"
-#include "driver/i2c_master.h"
 #include "i2c.hpp"
 #include "logger.hpp"
 
@@ -57,13 +56,6 @@ namespace meteo
     using BME280_S64_t = int64_t;
 
 
-    struct MeteoConfig
-    {
-        uint8_t tempDecimalPlaces = 0;
-        uint8_t humidDecimalPlaces = 0;
-        uint8_t pressureDecimalPlaces = 0;
-    };
-
     struct CalibData
     {
         uint16_t dig_T1;
@@ -88,21 +80,11 @@ namespace meteo
 
     using EventCallback = void (*)(uint16_t intPart, uint16_t fracPart);
 
-    // Стан доступності модуля.
-    enum class Status
-    {
-        // Модуль не ініціалізовано або ще не було жодної вдалої операції.
-        UNKNOWN,
-        // Модуль відповідає, дані актуальні.
-        CONNECTED,
-        // Модуль не відповідає протягом кількох спроб поспіль.
-        DISCONNECTED,
-    };
-
     class MeteoHandler
     {
     public:
-        void init(i2c::I2CHandler *i2cHandler, const MeteoConfig &config);
+        explicit MeteoHandler(i2c::I2CHandler &bus);
+        void init();
         void assignCalibDataBlock1(uint8_t *data);
         void assignCalibDataBlock2(uint8_t *data);
         void updateValues();
@@ -112,13 +94,11 @@ namespace meteo
         int32_t getTempScaled();
         uint32_t getHumScaled();
         uint32_t getPresScaled();
-        Status getStatus() const;
+        i2c::Status getStatus() const;
 
     private:
         static constexpr uint8_t CALIB_DATA_BLOCK1_COUNT = 26;
         static constexpr uint8_t CALIB_DATA_BLOCK2_COUNT = 7;
-        // Таймаут I2C-операцій у мілісекундах (як очікує драйвер i2c_master).
-        static constexpr int TIMEOUT = 500;
         // Кількість невдалих спроб поспіль, після яких модуль вважається відсутнім.
         static constexpr uint8_t MAX_ERROR_COUNT = 3;
         // Значення CHIP ID, яке повертає BME280 (0x60).
@@ -126,20 +106,16 @@ namespace meteo
         // Інтервал між спробами ініціалізувати датчик, якщо він не відповідає.
         static constexpr uint16_t INIT_RETRY_INTERVAL_MS = 2000;
 
-        i2c::I2CHandler *i2cHandler_ = nullptr;
-        i2c_master_dev_handle_t devHandle_;
+        i2c::I2CDevice device_;
 
         CalibData calibData_ = {};
         BME280_S32_t t_fine_;
 
         int32_t tempScaled_ = 0;
-        uint8_t tempDecimalPlaces_ = 0;
         int32_t humidScaled_ = 0;
-        uint8_t humidDecimalPlaces_ = 0;
         int32_t pressureScaled_ = 0;
-        uint8_t pressureDecimalPlaces_ = 0;
 
-        Status status_ = Status::UNKNOWN;
+        i2c::Status status_ = i2c::Status::UNKNOWN;
         uint8_t errorCount_ = 0;
 
         static void updateTask(void *pvParams);

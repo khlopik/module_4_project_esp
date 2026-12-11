@@ -27,16 +27,11 @@ namespace
     button::ButtonHandler buttonHandler;
     led::LedHandler ledHandle;
     uart::UartHandler uartHandler;
-    meteo::MeteoConfig meteoHandlerConfig = {
-        .tempDecimalPlaces = 1,
-        .humidDecimalPlaces = 1,
-        .pressureDecimalPlaces = 0,
-    };
-    meteo::MeteoHandler meteoHandler;
     i2c::I2CHandler i2cHandler;
+    meteo::MeteoHandler meteoHandler{i2cHandler};
     light::LightHandler lightHandler{i2cHandler};
 
-    rtc::RTCHandler rtcHandler;
+    rtc::RTCHandler rtcHandler{i2cHandler};
     screen::ScreenHandler screenHandler;
 
     dashboard::Handles dashboardHandles;
@@ -107,7 +102,7 @@ namespace
 
         while (true)
         {
-            const bool meteoConnected = meteoHandler.getStatus() == meteo::Status::CONNECTED;
+            const bool meteoConnected = meteoHandler.getStatus() == i2c::Status::CONNECTED;
 
             const int32_t temp = meteoHandler.getTempScaled();
             const uint32_t hum = meteoHandler.getHumScaled();
@@ -148,7 +143,7 @@ namespace
         {
             // Читаємо час з RTC: цим же оновлюється стан підключення модуля.
             rtcHandler.update();
-            const bool rtcConnected = rtcHandler.getStatus() == rtc::Status::CONNECTED;
+            const bool rtcConnected = rtcHandler.getStatus() == i2c::Status::CONNECTED;
 
             // Системний час синхронізується з RTC лише один раз - коли модуль
             // з'явився, а час ще не було встановлено (вручну або з RTC).
@@ -261,10 +256,10 @@ void setup()
     dashboardHandles = dashboard::init(screenHandler);
     screenHandler.sendUpdates();
 
-    meteoHandler.init(&i2cHandler, meteoHandlerConfig);
+    meteoHandler.init();
 
     lightHandler.init();
-    rtcHandler.init(&i2cHandler);
+    rtcHandler.init();
     commands::init({&meteoHandler, &lightHandler, &rtcHandler, &consoleHandler});
 
     // i2cHandler.scan();

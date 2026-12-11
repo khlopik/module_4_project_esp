@@ -7,57 +7,45 @@
 
 namespace rtc
 {
-    void RTCHandler::init(i2c::I2CHandler *i2cHandler)
+    RTCHandler::RTCHandler(i2c::I2CHandler &bus)
+        : device_{bus, rtcConfig::i2cAddress} {}
+
+    void RTCHandler::init()
     {
-        i2cHandler_ = i2cHandler;
-        if (!i2cHandler_)
+        if (!device_.init())
         {
-            log_.e("i2cHandler has not been passed!");
-            return;
+            abort();
         }
-        i2c_device_config_t dev_config = {};
-        dev_config.dev_addr_length = I2C_ADDR_BIT_LEN_7;
-        dev_config.device_address = 0x68;
-        dev_config.scl_speed_hz = i2cConfig::clockSpeedHz;
 
-        ESP_ERROR_CHECK(i2c_master_bus_add_device(i2cHandler_->getMasterBus(), &dev_config, &devHandle_));
-
-        if (!devHandle_)
-        {
-            log_.e("RTC module has not been initialized");
-        }
-        else
-        {
-            log_.i("RTC module has been successfully initialized");
-        }
+        log_.i("RTC module has been successfully initialized");
     }
 
     void RTCHandler::resetAndRun()
     {
         uint8_t data[2] = {secondsAddr_, 0x00};
-        i2cHandler_->transmit(devHandle_, data, 2, TIMEOUT);
+        device_.transmit(data, sizeof(data));
     }
 
     void RTCHandler::update()
     {
         uint8_t read_buf[7] = {};
-        esp_err_t ret = i2cHandler_->transmitReceive(devHandle_, &secondsAddr_, 1, read_buf, sizeof(read_buf), TIMEOUT);
+        esp_err_t ret = device_.transmitReceive(&secondsAddr_, 1, read_buf, sizeof(read_buf));
         if (ret != ESP_OK)
         {
             log_.e("Error while trying to update time: %s", esp_err_to_name(ret));
             ++errorCount_;
-            if (errorCount_ >= MAX_ERROR_COUNT && status_ != Status::DISCONNECTED)
+            if (errorCount_ >= MAX_ERROR_COUNT && status_ != i2c::Status::DISCONNECTED)
             {
-                status_ = Status::DISCONNECTED;
+                status_ = i2c::Status::DISCONNECTED;
                 log_.e("RTC module is not responding");
             }
             return;
         }
 
         errorCount_ = 0;
-        if (status_ != Status::CONNECTED)
+        if (status_ != i2c::Status::CONNECTED)
         {
-            status_ = Status::CONNECTED;
+            status_ = i2c::Status::CONNECTED;
             log_.i("RTC module has been connected");
         }
 
@@ -97,10 +85,10 @@ namespace rtc
 
     void RTCHandler::setTime(uint8_t *data)
     {
-        i2cHandler_->transmit(devHandle_, data, 8, TIMEOUT);
+        device_.transmit(data, 8);
     }
 
-    Status RTCHandler::getStatus() const
+    i2c::Status RTCHandler::getStatus() const
     {
         return status_;
     }

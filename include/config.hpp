@@ -63,6 +63,11 @@ namespace lightConfig
     constexpr uint8_t lightDecimalPlaces = 0;
 }
 
+namespace rtcConfig
+{
+    constexpr uint8_t i2cAddress = 0x68;
+}
+
 namespace spiConfig
 {
     constexpr gpio_num_t mosiPin = GPIO_NUM_12;

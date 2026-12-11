@@ -7,7 +7,7 @@ namespace
 
     void printIfRtcModuleMissing()
     {
-        if (deps.rtc->getStatus() != rtc::Status::CONNECTED)
+        if (deps.rtc->getStatus() != i2c::Status::CONNECTED)
         {
             ESP_LOGW("CMD", "RTC not detected. Using system time (may be out of sync):");
         }
@@ -15,7 +15,7 @@ namespace
 
     void printIfMeteoModuleMissing()
     {
-        if (deps.meteo->getStatus() != meteo::Status::CONNECTED)
+        if (deps.meteo->getStatus() != i2c::Status::CONNECTED)
         {
             ESP_LOGE("CMD", "Meteo module is not connected. You cannot get any meteo data!");
         }
@@ -46,7 +46,7 @@ namespace
 
     void printTemperature()
     {
-        if (deps.meteo->getStatus() != meteo::Status::CONNECTED)
+        if (deps.meteo->getStatus() != i2c::Status::CONNECTED)
         {
             return;
         }
@@ -67,7 +67,7 @@ namespace
 
     void printHumidity()
     {
-        if (deps.meteo->getStatus() != meteo::Status::CONNECTED)
+        if (deps.meteo->getStatus() != i2c::Status::CONNECTED)
         {
             return;
         }
@@ -88,7 +88,7 @@ namespace
 
     void printPressure()
     {
-        if (deps.meteo->getStatus() != meteo::Status::CONNECTED)
+        if (deps.meteo->getStatus() != i2c::Status::CONNECTED)
         {
             return;
         }
@@ -145,7 +145,7 @@ namespace commands
         break;
         case console::Command::SET_DATETIME:
         {
-            if (deps.rtc->getStatus() != rtc::Status::CONNECTED)
+            if (deps.rtc->getStatus() != i2c::Status::CONNECTED)
             {
                 ESP_LOGE("CMD", "RTC module is not connected. You cannot set date/time!");
                 break;
