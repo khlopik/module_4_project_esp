@@ -4,4 +4,7 @@
 .vscode/launch.json
 .vscode/ipch
 .vscode/
+.claude/
+.claude/**
+CLAUDE.md
 managed_components
