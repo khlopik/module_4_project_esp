@@ -100,654 +100,6 @@ namespace screen
         return ret;
     }
 
-    ValueHandle ScreenHandler::createValueField(ValueFieldConfig &config)
-    {
-        log_.i("== createValueField() ==");
-        for (uint8_t i = 0; i < MAX_VALUE_FIELDS; ++i)
-        {
-            if (!slots_[i].active)
-            {
-                slots_[i].config = config;
-                slots_[i].active = true;
-                return i;
-            }
-        }
-        log_.e("No available slots for value fields!");
-        return NOT_SET;
-    }
-
-    ValueHandle ScreenHandler::createValueBar(ValueBarConfig &config)
-    {
-        log_.i("== createValueBar() ==");
-        for (uint8_t i = 0; i < MAX_VALUE_BARS; ++i)
-        {
-            if (!barSlots_[i].active)
-            {
-                barSlots_[i].config = config;
-                barSlots_[i].config.maxHeight = 0;
-                barSlots_[i].lastValue = 0;
-                barSlots_[i].hasValue = false;
-                barSlots_[i].active = true;
-                return i;
-            }
-        }
-        log_.e("No available slots for value fields!");
-        return NOT_SET;
-    }
-
-    ValueHandle ScreenHandler::createTextField(TextFieldConfig &config)
-    {
-        log_.i("== createTextField() ==");
-        for (uint8_t i = 0; i < MAX_TEXT_FIELDS; ++i)
-        {
-            if (!textSlots_[i].active)
-            {
-                textSlots_[i].config = config;
-                textSlots_[i].text[0] = '\0';
-                textSlots_[i].textLength = 0;
-                textSlots_[i].hasValue = false;
-                textSlots_[i].active = true;
-                return i;
-            }
-        }
-        log_.e("No available slots for text fields!");
-        return NOT_SET;
-    }
-
-    void ScreenHandler::updateValueField(ValueHandle handle, int32_t intPart, uint16_t fracPart, bool force)
-    {
-        log_.i("== updateValueField() ==");
-        if (handle >= MAX_VALUE_FIELDS)
-        {
-            log_.e("Invalid handle: %d", handle);
-            return;
-        }
-
-        ValueFieldSlot &slot = slots_[handle];
-        if (!slot.active)
-        {
-            log_.e("Slot %d is not active!", handle);
-            return;
-        }
-
-        if (!force && slot.lastIntPart == intPart && slot.lastFracPart == fracPart && slot.hasValue)
-        {
-            log_.i("No change in value for slot %d", handle);
-            return;
-        }
-
-        slot.lastIntPart = intPart;
-        slot.lastFracPart = fracPart;
-        slot.hasValue = true;
-
-        applyValueFieldToVirtualScreen(slot);
-    }
-
-    void ScreenHandler::updateValueBar(ValueHandle handle, uint32_t value, bool force)
-    {
-        log_.i("== updateValueBar() ==");
-        if (handle >= MAX_VALUE_BARS)
-        {
-            log_.e("Invalid handle: %d", handle);
-            return;
-        }
-
-        ValueBarSlot &slot = barSlots_[handle];
-        if (!slot.active)
-        {
-            log_.e("Slot %d is not active!", handle);
-            return;
-        }
-
-        uint32_t clampedValue = value;
-        if (clampedValue < slot.config.minValue)
-        {
-            clampedValue = slot.config.minValue;
-        }
-        else if (clampedValue > slot.config.maxValue)
-        {
-            clampedValue = slot.config.maxValue;
-        }
-
-        if (!force && slot.hasValue && slot.lastValue == clampedValue)
-        {
-            log_.i("No change in value for slot %d", handle);
-            return;
-        }
-
-        slot.lastValue = clampedValue;
-        slot.hasValue = true;
-
-        applyValueBarToVirtualScreen(slot);
-    }
-
-    void ScreenHandler::updateTextField(ValueHandle handle, const char *text, bool force)
-    {
-        log_.i("== updateTextField() ==");
-        if (handle >= MAX_TEXT_FIELDS)
-        {
-            log_.e("Invalid handle: %d", handle);
-            return;
-        }
-
-        TextFieldSlot &slot = textSlots_[handle];
-        if (!slot.active)
-        {
-            log_.e("Slot %d is not active!", handle);
-            return;
-        }
-
-        if (text == nullptr)
-        {
-            log_.e("Text has not been passed!");
-            return;
-        }
-
-        size_t length = 0;
-        while (length < MAX_TEXT_LENGTH && text[length] != '\0')
-        {
-            ++length;
-        }
-        if (!force && slot.hasValue && slot.textLength == length && memcmp(slot.text, text, length) == 0)
-        {
-            log_.i("No change in text for slot %d", handle);
-            return;
-        }
-
-        log_.i("length: %d", length);
-        memcpy(slot.text, text, length);
-        slot.text[length] = '\0';
-        slot.textLength = static_cast<uint8_t>(length);
-        slot.hasValue = true;
-
-        applyTextFieldToVirtualScreen(slot);
-    }
-
-    uint8_t ScreenHandler::calculateBarFillHeight(const ValueBarConfig &config, uint32_t value, uint8_t maxLength) const
-    {
-        if (maxLength == 0 || config.maxValue <= config.minValue)
-        {
-            return 0;
-        }
-
-        const uint32_t clampedValue = (value < config.minValue)   ? config.minValue
-                                      : (value > config.maxValue) ? config.maxValue
-                                                                  : value;
-        const uint64_t offset = static_cast<uint64_t>(clampedValue - config.minValue);
-        const uint64_t range = static_cast<uint64_t>(config.maxValue - config.minValue);
-
-        double fillLength = 0.0;
-        if (config.scale == BarScale::LOGARITHMIC)
-        {
-            // log1p(0) == 0, тому нульове значення дає нульову довжину
-            // і крива лишається безперервною в нулі.
-            const double logRange = std::log1p(static_cast<double>(range));
-            if (logRange > 0.0)
-            {
-                fillLength = (std::log1p(static_cast<double>(offset)) / logRange) * maxLength;
-            }
-        }
-        else
-        {
-            fillLength = (static_cast<double>(offset) / static_cast<double>(range)) * maxLength;
-        }
-
-        if (fillLength < 0.0)
-        {
-            fillLength = 0.0;
-        }
-        if (fillLength > maxLength)
-        {
-            fillLength = maxLength;
-        }
-
-        return static_cast<uint8_t>(fillLength);
-    }
-
-    void ScreenHandler::applyValueBarToVirtualScreen(ValueBarSlot &slot)
-    {
-        const ValueBarConfig &config = slot.config;
-        if (config.width == 0 || config.height == 0)
-        {
-            return;
-        }
-
-        // Для вертикальних барів довжина заливки визначається height,
-        // для горизонтальних - width.
-        const bool isVertical = (config.direction == BarDirection::UP || config.direction == BarDirection::DOWN);
-        const uint8_t maxLength = isVertical ? config.height : config.width;
-        const uint8_t thickness = isVertical ? config.width : config.height;
-
-        const uint8_t oldFillLength = config.maxHeight;
-        const uint8_t newFillLength = calculateBarFillHeight(config, slot.lastValue, maxLength);
-
-        // Замальована частина: від 0 до max(oldFillLength, newFillLength).
-        // Все, що ближче до нерухомого кінця - заливаємо, решта - затираємо.
-        const uint8_t affectedLength = oldFillLength > newFillLength ? oldFillLength : newFillLength;
-        if (affectedLength == 0)
-        {
-            slot.config.maxHeight = newFillLength;
-            return;
-        }
-
-        mutex::MutexGuard lock(mutex_);
-        if (lock.isLocked())
-        {
-
-            for (uint8_t pos = 0; pos < affectedLength; ++pos)
-            {
-                const bool shouldBeFilled = pos < newFillLength;
-
-                for (uint8_t thick = 0; thick < thickness; ++thick)
-                {
-                    int32_t screenX;
-                    int32_t screenY;
-                    if (isVertical)
-                    {
-                        // pos 0 - це кінець бару, до якого він прив'язаний
-                        // (низ для UP, верх для DOWN).
-                        screenY = (config.direction == BarDirection::UP)
-                                      ? static_cast<int32_t>(config.startY) - static_cast<int32_t>(pos)
-                                      : static_cast<int32_t>(config.startY) + static_cast<int32_t>(pos);
-                        screenX = static_cast<int32_t>(config.startX) + static_cast<int32_t>(thick);
-                    }
-                    else
-                    {
-                        // pos 0 - це кінець бару, до якого він прив'язаний
-                        // (правий для LEFT, лівий для RIGHT).
-                        screenX = (config.direction == BarDirection::LEFT)
-                                      ? static_cast<int32_t>(config.startX) - static_cast<int32_t>(pos)
-                                      : static_cast<int32_t>(config.startX) + static_cast<int32_t>(pos);
-                        screenY = static_cast<int32_t>(config.startY) + static_cast<int32_t>(thick);
-                    }
-
-                    if (screenX < 0 || screenX >= static_cast<int32_t>(COL_COUNT) ||
-                        screenY < 0 || screenY >= static_cast<int32_t>(PAGE_COUNT * 8))
-                    {
-                        continue;
-                    }
-
-                    const uint8_t page = static_cast<uint8_t>(screenY / 8);
-                    const uint8_t bitMask = static_cast<uint8_t>(1u << (screenY % 8));
-
-                    if (shouldBeFilled)
-                    {
-                        virtualBuf_[page][screenX] = static_cast<uint8_t>(virtualBuf_[page][screenX] | bitMask);
-                    }
-                    else
-                    {
-                        virtualBuf_[page][screenX] = static_cast<uint8_t>(virtualBuf_[page][screenX] & ~bitMask);
-                    }
-                }
-            }
-
-            slot.config.maxHeight = newFillLength;
-        } // mutex
-    }
-
-    void ScreenHandler::applyTextFieldToVirtualScreen(TextFieldSlot &slot)
-    {
-        using namespace symbols;
-        log_.i("== applyTextFieldToVirtualScreen() ==");
-        if (!slot.active || !slot.hasValue)
-        {
-            log_.e("Slot is not active or has no value!");
-            return;
-        }
-
-        mutex::MutexGuard lock(mutex_);
-        if (lock.isLocked())
-        {
-            const uint8_t charWidth = font::CHAR_WIDTH;
-            const uint8_t gapWidth = slot.config.gapWidth;
-
-            // Ширина вмісту: кожен символ плюс проміжок після нього.
-            log_.i("slot.textLength: %d", slot.textLength);
-            uint16_t contentWidth = 0;
-            for (uint8_t i = 0; i < slot.textLength; ++i)
-            {
-                contentWidth += static_cast<uint16_t>(charWidth + gapWidth);
-            }
-            if (contentWidth > 0)
-            {
-                // Проміжок після останнього символу не потрібен.
-                contentWidth = static_cast<uint16_t>(contentWidth - gapWidth);
-            }
-
-            log_.i("contentWidth: %d", contentWidth);
-            // Поле не звужується: maxWidth запам'ятовує найширший зі зображених рядків.
-            if (contentWidth > slot.config.maxWidth)
-            {
-                slot.config.maxWidth = (contentWidth > 255) ? 255 : static_cast<uint8_t>(contentWidth);
-            }
-
-            const uint16_t maxW = slot.config.maxWidth;
-            const uint16_t remainingWidth = (maxW > contentWidth) ? (maxW - contentWidth) : 0;
-            log_.i("maxW: %d", maxW);
-            log_.i("remainingWidth: %d", remainingWidth);
-
-            int16_t baseX = slot.config.startX;
-            if (slot.config.direction == DirectionFromX::LEFT)
-            {
-                baseX = static_cast<int16_t>(slot.config.startX) - static_cast<int16_t>(maxW);
-            }
-            else if (slot.config.direction == DirectionFromX::CENTER)
-            {
-                // Центр береться від зони, якщо вона задана, інакше від startX.
-                const int16_t anchor = (slot.config.zoneWidth > 0)
-                                           ? static_cast<int16_t>(slot.config.startX + slot.config.zoneWidth / 2)
-                                           : slot.config.startX;
-                baseX = static_cast<int16_t>(anchor) - static_cast<int16_t>(maxW / 2);
-            }
-
-            // Вертикальне вирівнювання в межах зони.
-            uint8_t textY = slot.config.startY;
-            if (slot.config.zoneHeight > font::CHAR_HEIGHT)
-            {
-                const uint8_t freeHeight = static_cast<uint8_t>(slot.config.zoneHeight - font::CHAR_HEIGHT);
-                switch (slot.config.verticalAlign)
-                {
-                case VerticalAlign::TOP:
-                    textY = slot.config.startY;
-                    break;
-                case VerticalAlign::CENTER:
-                    textY = static_cast<uint8_t>(slot.config.startY + freeHeight / 2);
-                    break;
-                case VerticalAlign::BOTTOM:
-                    textY = static_cast<uint8_t>(slot.config.startY + freeHeight);
-                    break;
-                }
-            }
-
-            // Розподіл вільного місця: RIGHT - праворуч, LEFT - ліворуч, CENTER - порівну.
-            uint16_t leftPad = 0;
-            uint16_t rightPad = 0;
-            if (remainingWidth > 0)
-            {
-                if (slot.config.direction == DirectionFromX::LEFT)
-                {
-                    leftPad = remainingWidth;
-                }
-                else if (slot.config.direction == DirectionFromX::CENTER)
-                {
-                    leftPad = remainingWidth / 2;
-                    rightPad = remainingWidth - leftPad;
-                }
-                else
-                {
-                    rightPad = remainingWidth;
-                }
-            }
-
-            // Очищення ділянки. Проміжки порожні, тому це те саме, що малювання нулями.
-            // Очищаємо на textY, а не на startY: текст може бути зміщений
-            // вертикальним вирівнюванням всередині своєї зони.
-            uint8_t clearBuf[CLEAR_CHUNK_WIDTH * MAX_GAP_BYTES];
-            auto clearSpan = [&](int16_t x, uint16_t width)
-            {
-                while (width > 0)
-                {
-                    const uint8_t chunk = (width > CLEAR_CHUNK_WIDTH) ? CLEAR_CHUNK_WIDTH : static_cast<uint8_t>(width);
-                    updateVirtualScreen(symbols::getVGapRect(clearBuf, chunk, font::CHAR_HEIGHT), x, textY);
-                    x = static_cast<int16_t>(x + chunk);
-                    width -= chunk;
-                }
-            };
-
-            if (leftPad > 0)
-            {
-                clearSpan(baseX, leftPad);
-            }
-
-            int16_t currentX = baseX + static_cast<int16_t>(leftPad);
-
-            // Очищаємо старий текст перед малюванням нового: коли текст порожній,
-            // цикл нижче не виконається жодного разу, тож попередні символи
-            // інакше лишилися б на екрані.
-            // Чистимо на старій позиції та старій ширині: новий текст може бути
-            // вужчим, іншим або порожнім.
-            if (slot.drawnWidth > 0)
-            {
-                clearSpan(slot.drawnX, slot.drawnWidth);
-            }
-
-            for (uint8_t i = 0; i < slot.textLength; ++i)
-            {
-                const int8_t glyph = font::glyphIndex(slot.text[i]);
-                if (glyph >= 0)
-                {
-                    symbols::Rect charRect = {
-                        .width = charWidth,
-                        .height = font::CHAR_HEIGHT,
-                        .data = font::chars6x8[glyph],
-                        .mask = nullptr,
-                    };
-                    updateVirtualScreen(charRect, currentX, textY);
-                }
-                currentX = static_cast<int16_t>(currentX + charWidth);
-
-                if (gapWidth > 0 && i < slot.textLength - 1)
-                {
-                    clearSpan(currentX, gapWidth);
-                    currentX = static_cast<int16_t>(currentX + gapWidth);
-                }
-            }
-
-            if (rightPad > 0)
-            {
-                clearSpan(currentX, rightPad);
-            }
-
-            // Запам'ятовуємо позицію та ширину намальованого тексту, щоб наступного
-            // разу очистити саме її - новий текст може бути вужчим або порожнім.
-            slot.drawnX = baseX + static_cast<int16_t>(leftPad);
-            slot.drawnWidth = contentWidth;
-        } // mutex
-    }
-
-    void ScreenHandler::applyValueFieldToVirtualScreen(ValueFieldSlot &slot)
-    {
-        using namespace symbols;
-        log_.i("== applyValueFieldToVirtualScreen() ==");
-        if (!slot.active || !slot.hasValue)
-        {
-            log_.e("Slot is not active or has no value!");
-            return;
-        }
-
-        mutex::MutexGuard lock(mutex_);
-        if (lock.isLocked())
-        {
-
-            slot.rectCount = 0;
-
-            if (slot.config.showSign)
-            {
-                slot.rects[slot.rectCount++] = (slot.lastIntPart < 0) ? getSymbolRect(Symbol::MINUS) : getSymbolRect(Symbol::PLUS);
-            }
-
-            addIntPartToValueFieldSlot(slot, slot.lastIntPart);
-
-            if (slot.config.showDecimals)
-            {
-                slot.rects[slot.rectCount++] = getSymbolRect(Symbol::DOT, slot.config.size);
-                addFracPartToValueFieldSlot(slot, slot.lastFracPart);
-            }
-
-            const uint8_t gapSize = (slot.config.size == symbols::Size::SMALL) ? 8 : 16;
-
-            // Загальна ширина вмісту: кожен символ плюс проміжок після нього.
-            uint16_t totalWidth = 0;
-            for (uint8_t i = 0; i < slot.rectCount; ++i)
-            {
-                totalWidth += static_cast<uint16_t>(slot.rects[i].width + slot.config.gapWidth);
-            }
-
-            // Поле не звужується: maxWidth запам'ятовує найширший зі зображених станів.
-            if (totalWidth > slot.config.maxWidth)
-            {
-                slot.config.maxWidth = (totalWidth > 255) ? 255 : static_cast<uint8_t>(totalWidth);
-            }
-
-            const uint16_t maxW = slot.config.maxWidth;
-            const uint16_t remainingWidth = (maxW > totalWidth) ? (maxW - totalWidth) : 0;
-
-            int16_t baseX = slot.config.startX;
-            if (slot.config.direction == DirectionFromX::LEFT)
-            {
-                baseX = static_cast<int16_t>(slot.config.startX) - static_cast<int16_t>(maxW);
-            }
-            else if (slot.config.direction == DirectionFromX::CENTER)
-            {
-                baseX = static_cast<int16_t>(slot.config.startX) - static_cast<int16_t>(maxW / 2);
-            }
-
-            // Розподіл вільного місця: RIGHT - праворуч, LEFT - ліворуч, CENTER - порівну.
-            uint16_t leftPad = 0;
-            uint16_t rightPad = 0;
-            if (remainingWidth > 0)
-            {
-                if (slot.config.direction == DirectionFromX::LEFT)
-                {
-                    leftPad = remainingWidth;
-                }
-                else if (slot.config.direction == DirectionFromX::CENTER)
-                {
-                    leftPad = remainingWidth / 2;
-                    rightPad = remainingWidth - leftPad;
-                }
-                else
-                {
-                    rightPad = remainingWidth;
-                }
-            }
-
-            // Очищення ділянки. Проміжки порожні, тому це те саме, що малювання нулями.
-            uint8_t clearBuf[CLEAR_CHUNK_WIDTH * MAX_GAP_BYTES];
-            auto clearSpan = [&](int16_t x, uint16_t width)
-            {
-                while (width > 0)
-                {
-                    const uint8_t chunk = (width > CLEAR_CHUNK_WIDTH) ? CLEAR_CHUNK_WIDTH : static_cast<uint8_t>(width);
-                    updateVirtualScreen(symbols::getVGapRect(clearBuf, chunk, gapSize), x, slot.config.startY);
-                    x = static_cast<int16_t>(x + chunk);
-                    width -= chunk;
-                }
-            };
-
-            if (leftPad > 0)
-            {
-                clearSpan(baseX, leftPad);
-            }
-
-            int16_t currentX = baseX + static_cast<int16_t>(leftPad);
-            for (uint8_t i = 0; i < slot.rectCount; ++i)
-            {
-                updateVirtualScreen(slot.rects[i], currentX, slot.config.startY);
-                currentX = static_cast<int16_t>(currentX + slot.rects[i].width);
-
-                if (slot.config.gapWidth > 0)
-                {
-                    clearSpan(currentX, slot.config.gapWidth);
-                    currentX = static_cast<int16_t>(currentX + slot.config.gapWidth);
-                }
-            }
-
-            if (rightPad > 0)
-            {
-                clearSpan(currentX, rightPad);
-            }
-
-            // Запам'ятовуємо намальовану частину, щоб потім можна було очистити
-            // саме її, не зачіпаючи сусідні елементи.
-            slot.baseX = baseX;
-            slot.drawnWidth = maxW;
-        } // mutex
-    }
-
-    void ScreenHandler::clearValueField(ValueHandle handle)
-    {
-        if (handle >= MAX_VALUE_FIELDS)
-        {
-            log_.e("Invalid handle: %d", handle);
-            return;
-        }
-
-        ValueFieldSlot &slot = slots_[handle];
-        if (!slot.active)
-        {
-            log_.e("Slot %d is not active!", handle);
-            return;
-        }
-
-        if (slot.drawnWidth == 0)
-        {
-            return;
-        }
-
-        mutex::MutexGuard lock(mutex_);
-        if (lock.isLocked())
-        {
-            const uint8_t gapSize = (slot.config.size == symbols::Size::SMALL) ? 8 : 16;
-            uint8_t clearBuf[CLEAR_CHUNK_WIDTH * MAX_GAP_BYTES];
-            int16_t x = slot.baseX;
-            uint16_t width = slot.drawnWidth;
-            while (width > 0)
-            {
-                const uint8_t chunk = (width > CLEAR_CHUNK_WIDTH) ? CLEAR_CHUNK_WIDTH : static_cast<uint8_t>(width);
-                updateVirtualScreen(symbols::getVGapRect(clearBuf, chunk, gapSize), x, slot.config.startY);
-                x = static_cast<int16_t>(x + chunk);
-                width -= chunk;
-            }
-        } // mutex
-    }
-
-    void ScreenHandler::addIntPartToValueFieldSlot(ValueFieldSlot &slot, int32_t intPart)
-    {
-        uint32_t currentDigit = std::abs(intPart);
-        uint8_t digits[10];
-        uint8_t digitCount = 0;
-        do
-        {
-            digits[digitCount++] = static_cast<uint8_t>(currentDigit % 10);
-            currentDigit /= 10;
-        } while (currentDigit > 0);
-
-        // Ведучі нулі завжди попереду, незалежно від напрямку.
-        if (slot.config.intDigits > 0 && digitCount < slot.config.intDigits)
-        {
-            const uint8_t leadingZeros = slot.config.intDigits - digitCount;
-            for (uint8_t i = 0; i < leadingZeros; ++i)
-            {
-                slot.rects[slot.rectCount++] = symbols::getDigitRect(0, slot.config.size);
-            }
-        }
-
-        // Цифри завжди MSB-first (найстарша перша), напрямок впливає лише на позиціонування.
-        for (int8_t i = static_cast<int8_t>(digitCount - 1); i >= 0; --i)
-        {
-            slot.rects[slot.rectCount++] = symbols::getDigitRect(digits[i], slot.config.size);
-        }
-    }
-
-    void ScreenHandler::addFracPartToValueFieldSlot(ValueFieldSlot &slot, int16_t fracPart)
-    {
-        uint16_t currentDigit = fracPart;
-        uint8_t digits[10];
-        uint8_t digitCount = 0;
-        for (uint8_t i = 0; i < slot.config.decimalPlaces; ++i)
-        {
-            digits[digitCount++] = static_cast<uint8_t>(currentDigit == 0 ? 0 : currentDigit % 10);
-            currentDigit /= 10;
-        }
-
-        // Цифри завжди MSB-first (найстарша перша), напрямок впливає лише на позиціонування.
-        for (int8_t i = static_cast<int8_t>(digitCount - 1); i >= 0; --i)
-        {
-            slot.rects[slot.rectCount++] = symbols::getDigitRect(digits[i], slot.config.size);
-        }
-    }
-
     void ScreenHandler::updateVirtualScreen(symbols::Rect rect, int16_t startX, uint8_t startY)
     {
         log_.i("== updateVirtualScreen() ==");
@@ -856,63 +208,50 @@ namespace screen
         }
     }
 
-    void ScreenHandler::clearRegion(int16_t startX, uint8_t startY, uint8_t width, uint8_t height)
+    void ScreenHandler::clearRegion(uint8_t startX, uint8_t startY, uint8_t width, uint8_t height)
     {
         log_.i("== clearRegion() ==");
-        if (width == 0 || height == 0)
-        {
-            return;
-        }
 
-        // Обрізання по межах екрана.
-        const int16_t screenHeight = static_cast<int16_t>(PAGE_COUNT * 8);
-        if (startY >= screenHeight)
-        {
-            return;
-        }
-        if (startX >= COL_COUNT || startX + width <= 0)
-        {
-            return;
-        }
-
-        int16_t x = startX;
-        int16_t w = width;
-        if (x < 0)
-        {
-            w += x;
-            x = 0;
-        }
-        if (x + w > COL_COUNT)
-        {
-            w = COL_COUNT - x;
-        }
-        if (w <= 0)
-        {
-            return;
-        }
-
-        int16_t h = height;
-        if (startY + h > screenHeight)
-        {
-            h = screenHeight - startY;
-        }
+        const uint8_t xEnd = static_cast<uint8_t>(std::min<int>(startX + width, COL_COUNT));
+        const uint8_t yEnd = static_cast<uint8_t>(std::min<int>(startY + height, PAGE_COUNT * 8));
 
         mutex::MutexGuard lock(mutex_);
-        if (lock.isLocked())
+        if (!lock.isLocked())
         {
-            for (int16_t row = 0; row < h; ++row)
-            {
-                const int16_t screenY = startY + row;
-                const uint8_t page = static_cast<uint8_t>(screenY / 8);
-                const uint8_t bitMask = static_cast<uint8_t>(1u << (screenY % 8));
+            return;
+        }
 
-                for (int16_t col = 0; col < w; ++col)
-                {
-                    const int16_t screenX = x + col;
-                    virtualBuf_[page][screenX] = static_cast<uint8_t>(virtualBuf_[page][screenX] & ~bitMask);
-                }
+        for (uint8_t y = startY; y < yEnd; ++y)
+        {
+            const uint8_t bitMask = static_cast<uint8_t>(1u << (y % 8));
+
+            for (uint8_t x = startX; x < xEnd; ++x)
+            {
+                virtualBuf_[y / 8][x] &= static_cast<uint8_t>(~bitMask);
             }
-        } // mutex
+        }
+    }
+
+    void ScreenHandler::fillRegion(uint8_t startX, uint8_t startY, uint8_t width, uint8_t height)
+    {
+        const uint8_t xEnd = static_cast<uint8_t>(std::min<int>(startX + width, COL_COUNT));
+        const uint8_t yEnd = static_cast<uint8_t>(std::min<int>(startY + height, PAGE_COUNT * 8));
+
+        mutex::MutexGuard lock(mutex_);
+        if (!lock.isLocked())
+        {
+            return;
+        }
+
+        for (uint8_t y = startY; y < yEnd; ++y)
+        {
+            const uint8_t bitMask = static_cast<uint8_t>(1u << (y % 8));
+
+            for (uint8_t x = startX; x < xEnd; ++x)
+            {
+                virtualBuf_[y / 8][x] |= bitMask;
+            }
+        }
     }
 
     void ScreenHandler::clearScreen()
@@ -1160,5 +499,148 @@ namespace screen
     i2c::Status ScreenHandler::getStatus() const
     {
         return status_;
+    }
+}
+
+namespace field
+{
+    uint8_t buildText(const char *text, symbols::Rect *out, size_t maxCount, symbols::Size size)
+    {
+        uint8_t count = 0;
+        while (*text != '\0' && count < maxCount)
+        {
+            symbols::Rect glyph = symbols::getCharRect(*text++, size);
+            if (glyph.width)
+            {
+                out[count++] = glyph;
+            }
+        }
+        return count;
+    }
+
+    Field::Field(screen::ScreenHandler &screen, uint8_t x, uint8_t y, uint8_t width, uint8_t height, screen::DirectionFromX direction, screen::VerticalAlign valign)
+        : screen_(screen), x_(x), y_(y), width_(width), height_(height), directionFromX_(direction), verticalAlign_(valign) {}
+
+    void Field::draw(const symbols::Rect *items, size_t count) const
+    {
+        screen_.clearRegion(startFor(width_), y_, width_, height_);
+
+        uint8_t x = startFor(contentWidth(items, count));
+        for (size_t i = 0; i < count; ++i)
+        {
+            const symbols::Rect &item = items[i];
+            screen_.updateVirtualScreen(item, x, alignedY(item.height));
+            x += static_cast<uint8_t>(item.width + GAP);
+        }
+    }
+
+    uint8_t Field::startFor(uint8_t width) const
+    {
+        switch (directionFromX_)
+        {
+        case screen::DirectionFromX::LEFT:
+            return x_ - width;
+        case screen::DirectionFromX::CENTER:
+            return x_ - width / 2;
+        default:
+            return x_; // RIGHT
+        }
+    }
+
+    uint8_t Field::contentWidth(const symbols::Rect *items, size_t count)
+    {
+        uint8_t width = 0;
+        for (size_t i = 0; i < count; ++i)
+        {
+            width += static_cast<uint8_t>(items[i].width + (i > 0 ? GAP : 0));
+        }
+        return width;
+    }
+
+    uint8_t Field::alignedY(int itemHeight) const
+    {
+        switch (verticalAlign_)
+        {
+        case screen::VerticalAlign::CENTER:
+            return static_cast<uint8_t>(y_ + (height_ - itemHeight) / 2);
+        case screen::VerticalAlign::BOTTOM:
+            return static_cast<uint8_t>(y_ + height_ - itemHeight);
+        default:
+            return y_;
+        }
+    }
+}
+
+namespace bar
+{
+    Bar::Bar(screen::ScreenHandler &screen, uint8_t x, uint8_t y, uint8_t width, uint8_t height,
+             int32_t minValue, int32_t maxValue,
+             BarDirection direction, BarScale scale)
+        : screen_(screen), x_(x), y_(y), width_(width), height_(height),
+          minValue_(minValue), maxValue_(maxValue), direction_(direction), scale_(scale) {}
+
+    void Bar::drawFrame() const
+    {
+        screen_.fillRegion(x_, y_, width_, height_);
+        screen_.clearRegion(innerX(), innerY(), innerW(), innerH());
+    }
+
+    void Bar::update(int32_t value) const
+    {
+        screen_.clearRegion(innerX(), innerY(), innerW(), innerH());
+
+        const bool horizontal = (direction_ == BarDirection::LEFT || direction_ == BarDirection::RIGHT);
+        const uint8_t filled = fillLength(value, horizontal ? innerW() : innerH());
+        if (filled <= 0)
+        {
+            return;
+        }
+
+        switch (direction_)
+        {
+        case BarDirection::RIGHT:
+            screen_.fillRegion(innerX(), innerY(), filled, innerH());
+            break;
+        case BarDirection::LEFT:
+            screen_.fillRegion(static_cast<uint8_t>(innerX() + innerW() - filled),
+                               innerY(),
+                               filled,
+                               innerH());
+            break;
+        case BarDirection::UP:
+            screen_.fillRegion(innerX(),
+                               static_cast<uint8_t>(innerY() + innerH() - filled),
+                               innerW(),
+                               filled);
+            break;
+        case BarDirection::DOWN:
+            screen_.fillRegion(innerX(), innerY(), innerW(), filled);
+            break;
+        }
+    }
+
+    uint8_t Bar::innerX() const { return x_ + 1; }
+    uint8_t Bar::innerY() const { return y_ + 1; }
+    uint8_t Bar::innerW() const { return width_ - 2; }
+    uint8_t Bar::innerH() const { return height_ - 2; }
+
+    uint8_t Bar::fillLength(int32_t value, uint8_t inner) const
+    {
+        const int32_t clamped = std::min(std::max(value, minValue_), maxValue_);
+        const int64_t span = static_cast<int64_t>(maxValue_) - minValue_;
+        if (span <= 0)
+        {
+            return 0;
+        }
+
+        const int64_t offset = static_cast<int64_t>(clamped) - minValue_;
+
+        if (scale_ == BarScale::LOGARITHMIC)
+        {
+            const float ratio = std::log1p(static_cast<float>(offset)) /
+                                std::log1p(static_cast<float>(span));
+            return static_cast<uint8_t>(ratio * inner + 0.5f);
+        }
+        return static_cast<uint8_t>(offset * inner / span);
     }
 }

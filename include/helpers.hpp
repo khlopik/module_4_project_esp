@@ -88,4 +88,26 @@ namespace helpers
     {
         return (value >= 0) ? ((value + 5) / 10) : ((value - 5) / 10);
     }
+
+    inline void formatScaled(int32_t value, uint8_t decimals, char *buf, size_t size, bool showPlus = false)
+    {
+        int32_t divisor = pow10_u32(decimals);
+
+        const int64_t absValue = value < 0 ? -static_cast<int64_t>(value) : value;
+        if (decimals == 0)
+        {
+            snprintf(buf, size, "%s%ld",
+                     value < 0 ? "-" : (showPlus ? "+" : ""),
+                     static_cast<long>(absValue / divisor));
+        }
+        else
+        {
+
+            snprintf(buf, size, "%s%ld.%0*ld",
+                     value < 0 ? "-" : (showPlus ? "+" : ""),
+                     static_cast<long>(absValue / divisor),
+                     decimals,
+                     static_cast<long>(absValue % divisor));
+        }
+    }
 } // helpers

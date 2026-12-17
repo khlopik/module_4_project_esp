@@ -26,20 +26,20 @@ namespace
     button::ButtonHandler buttonHandler;
     led::LedHandler ledHandle;
     uart::UartHandler uartHandler;
+    // I2C
     i2c::I2CHandler i2cHandler;
     meteo::MeteoHandler meteoHandler{i2cHandler};
     light::LightHandler lightHandler{i2cHandler};
-
     rtc::RTCHandler rtcHandler{i2cHandler};
     screen::ScreenHandler screenHandler{i2cHandler};
 
-    dashboard::Handles dashboardHandles;
+    dashboard::SectionHandles dashboardSections{screenHandler};
     console::ConsoleHandler consoleHandler;
 
     // Час останньої команди RGB від STM. Після RGB_IDLE_TIMEOUT_MS без
     // нових команд показуємо секцію meteo замість RGB-сегмента.
     constexpr uint32_t RGB_IDLE_TIMEOUT_MS = 1000;
-    uint64_t lastRgbCommandTime = 0;
+    // uint64_t lastRgbCommandTime = 0;
 
     void onSTMCommand(uart::RxCommand cmd)
     {
@@ -68,18 +68,18 @@ namespace
 
         // RGB-сегмент показуємо лише коли LED увімкнений: якщо LED вимкнено,
         // на екрані лишається звичайна секція meteo.
-        if (ledHandle.isOn())
-        {
-            lastRgbCommandTime = esp_timer_get_time() / 1000;
-            dashboard::showRgbSection(screenHandler, dashboardHandles,
-                                      ledHandle.getRed(), ledHandle.getGreen(), ledHandle.getBlue());
-        }
-        else if (dashboard::isRgbSectionVisible())
-        {
-            // LED вимкнули - одразу повертаємо секцію meteo.
-            dashboard::showMeteoSection(screenHandler, dashboardHandles);
-        }
-        screenHandler.sendUpdates();
+        // if (ledHandle.isOn())
+        // {
+        //     lastRgbCommandTime = esp_timer_get_time() / 1000;
+        //     dashboard::showRgbSection(screenHandler, dashboardHandles,
+        //                               ledHandle.getRed(), ledHandle.getGreen(), ledHandle.getBlue());
+        // }
+        // else if (dashboard::isRgbSectionVisible())
+        // {
+        //     // LED вимкнули - одразу повертаємо секцію meteo.
+        //     dashboard::showMeteoSection(screenHandler, dashboardHandles);
+        // }
+        // screenHandler.sendUpdates();
     }
 
     void onButtonPress(void *arg, void *data)
@@ -94,29 +94,23 @@ namespace
 
     void updateMeteo(void *pvParams)
     {
-        // Роздільники для цілої та дробової частини. Вони узгоджені з
-        // конфігом модуля, щоб значення завжди розбивались однаково.
-        const int32_t tempDivider = static_cast<int32_t>(helpers::pow10_u32(meteoConfig::tempDecimalPlaces));
-        const int32_t humidDivider = static_cast<int32_t>(helpers::pow10_u32(meteoConfig::humidDecimalPlaces));
-
         while (true)
         {
             const bool meteoConnected = meteoHandler.getStatus() == i2c::Status::CONNECTED;
 
-            const int32_t temp = meteoHandler.getTempScaled();
-            const uint32_t hum = meteoHandler.getHumScaled();
-            const uint32_t pres = meteoHandler.getPresScaled();
-
-            // Секцією meteo керує dashboard: він сам вирішує, що показувати
-            // (значення чи повідомлення про відсутність модуля) і тримає
-            // останні значення, щоб відновити їх після RGB-сегмента.
-            // Перемальовується тільки те, що змінилося.
-            dashboard::updateMeteoSection(screenHandler, dashboardHandles,
-                                          temp / tempDivider,
-                                          static_cast<uint16_t>(std::abs(temp % tempDivider)),
-                                          static_cast<int32_t>(hum / humidDivider),
-                                          static_cast<uint16_t>(hum % humidDivider),
-                                          static_cast<int32_t>(pres), meteoConnected);
+            if (meteoConnected)
+            {
+                dashboard::MeteoData data = {
+                    .temperature = meteoHandler.getTempScaled(),
+                    .humidity = meteoHandler.getHumScaled(),
+                    .pressure = meteoHandler.getPresScaled(),
+                };
+                dashboardSections.meteoSection.update(data);
+            }
+            else
+            {
+                dashboardSections.meteoSection.renderNoSensor();
+            }
 
             screenHandler.sendUpdates();
 
@@ -126,18 +120,6 @@ namespace
 
     void updateDateTime(void *pvParams)
     {
-        struct CurrentValue
-        {
-            uint8_t day = 0;
-            uint8_t month = 0;
-            uint8_t year = 0;
-            uint8_t hours = 0;
-            uint8_t minutes = 0;
-            uint8_t seconds = 0;
-        };
-        CurrentValue currentValue;
-        bool isFirstRun = true;
-        bool rtcAvailable = false;
         while (true)
         {
             // Читаємо час з RTC: цим же оновлюється стан підключення модуля.
@@ -146,6 +128,7 @@ namespace
 
             // Системний час синхронізується з RTC лише один раз - коли модуль
             // з'явився, а час ще не було встановлено (вручну або з RTC).
+
             if (rtcConnected && !rtcHandler.isSystemTimeSet())
             {
                 rtcHandler.syncSystemTime();
@@ -156,46 +139,15 @@ namespace
             tm timeInfo = {};
             localtime_r(&currentTime, &timeInfo);
 
-            // Дата в форматі, який використовує dashboard.
-            const uint8_t day = static_cast<uint8_t>(timeInfo.tm_mday);
-            const uint8_t month = static_cast<uint8_t>(timeInfo.tm_mon + 1);
-            const uint8_t year = static_cast<uint8_t>(timeInfo.tm_year - 100);
-
-            const bool dateChanged = (day != currentValue.day ||
-                                      month != currentValue.month ||
-                                      year != currentValue.year);
-
-            if (isFirstRun || rtcConnected != rtcAvailable || (rtcAvailable && dateChanged))
+            if (rtcConnected)
             {
-                rtcAvailable = rtcConnected;
-                currentValue.day = day;
-                currentValue.month = month;
-                currentValue.year = year;
-                dashboard::updateDateSection(screenHandler, dashboardHandles,
-                                             currentValue.day,
-                                             currentValue.month,
-                                             currentValue.year,
-                                             rtcAvailable);
+                dashboardSections.dateTimeSection.updateDate(timeInfo);
             }
-
-            if (timeInfo.tm_hour != currentValue.hours || isFirstRun)
+            else
             {
-                currentValue.hours = static_cast<uint8_t>(timeInfo.tm_hour);
-                screenHandler.updateValueField(dashboardHandles.hours, currentValue.hours, 0);
+                dashboardSections.dateTimeSection.renderNoSensor();
             }
-
-            if (timeInfo.tm_min != currentValue.minutes || isFirstRun)
-            {
-                currentValue.minutes = static_cast<uint8_t>(timeInfo.tm_min);
-                screenHandler.updateValueField(dashboardHandles.minutes, currentValue.minutes, 0);
-            }
-
-            if (timeInfo.tm_sec != currentValue.seconds || isFirstRun)
-            {
-                currentValue.seconds = static_cast<uint8_t>(timeInfo.tm_sec);
-                screenHandler.updateValueField(dashboardHandles.seconds, currentValue.seconds, 0);
-            }
-            isFirstRun = false;
+            dashboardSections.dateTimeSection.updateTime(timeInfo);
             screenHandler.sendUpdates();
             vTaskDelay(pdMS_TO_TICKS(1000));
         }
@@ -203,20 +155,20 @@ namespace
 
     // Слідкує за бездіяльністю RGB-керування: через 1 секунду після останньої
     // команди повертаємо на екрані секцію meteo.
-    void updateRgbSectionTimeoutTask(void *pvParams)
-    {
-        while (true)
-        {
-            const uint64_t now = esp_timer_get_time() / 1000;
-            if (dashboard::isRgbSectionVisible() && (now - lastRgbCommandTime) >= RGB_IDLE_TIMEOUT_MS)
-            {
-                log_.i("RGB idle timeout, returning to meteo section");
-                dashboard::showMeteoSection(screenHandler, dashboardHandles);
-                screenHandler.sendUpdates();
-            }
-            vTaskDelay(pdMS_TO_TICKS(100));
-        }
-    }
+    // void updateRgbSectionTimeoutTask(void *pvParams)
+    // {
+    //     while (true)
+    //     {
+    //         const uint64_t now = esp_timer_get_time() / 1000;
+    //         // if (dashboard::isRgbSectionVisible() && (now - lastRgbCommandTime) >= RGB_IDLE_TIMEOUT_MS)
+    //         // {
+    //         //     log_.i("RGB idle timeout, returning to meteo section");
+    //         //     dashboard::showMeteoSection(screenHandler, dashboardHandles);
+    //         //     screenHandler.sendUpdates();
+    //         // }
+    //         vTaskDelay(pdMS_TO_TICKS(100));
+    //     }
+    // }
 
     void updateLightValueOnScreenTask(void *pvParams)
     {
@@ -224,12 +176,15 @@ namespace
         while (true)
         {
             const bool lightConnected = lightHandler.getStatus() == i2c::Status::CONNECTED;
-            const uint32_t lightValue = lightHandler.getValue();
 
-            // Секцією світла керує dashboard: він сам вирішує, що показувати
-            // (значення чи повідомлення про відсутність модуля) і оновлює
-            // бар. Перемальовується тільки те, що змінилося.
-            dashboard::updateLightSection(screenHandler, dashboardHandles, lightValue, lightConnected);
+            if (lightConnected)
+            {
+                dashboardSections.lightSection.update(lightHandler.getValue());
+            }
+            else
+            {
+                dashboardSections.lightSection.renderNoSensor();
+            }
 
             screenHandler.sendUpdates();
             vTaskDelay(pdMS_TO_TICKS(lightConfig::refreshIntervalMs));
@@ -252,7 +207,8 @@ void setup()
     uartHandler.setCallback(&onSTMCommand);
 
     screenHandler.init();
-    dashboardHandles = dashboard::init(screenHandler);
+    // dashboardHandles = dashboard::init(screenHandler);
+    dashboardSections.init();
     screenHandler.sendUpdates();
 
     meteoHandler.init();
@@ -276,14 +232,14 @@ void setup()
     {
         abort();
     }
-    if (xTaskCreate(&updateLightValueOnScreenTask, "UpdateLightValue", 2048, NULL, 2, NULL) != pdPASS)
+    if (xTaskCreate(&updateLightValueOnScreenTask, "UpdateLightValue", 3072, NULL, 2, NULL) != pdPASS)
     {
         abort();
     }
-    if (xTaskCreate(&updateRgbSectionTimeoutTask, "RgbTimeout", 2048, NULL, 2, NULL) != pdPASS)
-    {
-        abort();
-    }
+    // if (xTaskCreate(&updateRgbSectionTimeoutTask, "RgbTimeout", 2048, NULL, 2, NULL) != pdPASS)
+    // {
+    //     abort();
+    // }
 }
 
 void app()
